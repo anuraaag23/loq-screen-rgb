@@ -33,6 +33,7 @@ from .color_math import (
     generate_animated_effect,
     generate_battery_gauge,
     generate_circadian_glow,
+    generate_click_wave,
     generate_combo_typing,
     generate_cpu_load,
     generate_gaming_mode,
@@ -344,7 +345,7 @@ class ScreenRgbEngine:
             return 10.0
         if mode in _HARDWARE_EFFECT_MAP or mode in ("battery", "circadian"):
             return 4.0
-        if mode in ("typing", "key-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
+        if mode in ("typing", "key-wave", "click-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
             return max(self.sync_config.fps, 20.0)
         if mode == "cpu":
             return min(self.sync_config.fps, 6.0)
@@ -368,7 +369,7 @@ class ScreenRgbEngine:
             self._music_energy = 0.0
             self._music_agc = 0.25
             self._music_avg = 0.0
-        elif mode in ("typing", "key-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
+        elif mode in ("typing", "key-wave", "click-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
             self._typing_levels = (0.0, 0.0, 0.0, 0.0)
             self._gaming_levels = (0.0, 0.0, 0.0, 0.0)
             self._key_waves = []
@@ -424,7 +425,7 @@ class ScreenRgbEngine:
         self._active_app = proc
 
         curr_mode = self.sampler_config.mode
-        if curr_mode not in ("typing", "key-wave", "combo", "typewriter", "heatmap"):
+        if curr_mode not in ("typing", "key-wave", "click-wave", "combo", "typewriter", "heatmap"):
             if self._key_reader is None:
                 self._key_reader = WindowsKeyActivityReader()
             hits, _ = self._key_reader.poll_key_events()
@@ -460,7 +461,7 @@ class ScreenRgbEngine:
         elif typing_active:
             target_mode = (
                 self._base_mode
-                if self._base_mode in ("typing", "key-wave", "combo", "typewriter", "heatmap")
+                if self._base_mode in ("typing", "key-wave", "click-wave", "combo", "typewriter", "heatmap")
                 else "typing"
             )
         elif proc in _SMART_GAMING_PROCS:
@@ -742,7 +743,7 @@ class ScreenRgbEngine:
             alpha = min(sampler_cfg.smoothing, 0.25) if mode == "ambient-drift" else 1.0
             return generate_animated_effect(mode, now_val - self._start_time), alpha
 
-        if mode in ("typing", "key-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
+        if mode in ("typing", "key-wave", "click-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
             self._capture_blocked_logged = False
             if self._key_reader is None:
                 self._key_reader = WindowsKeyActivityReader()
@@ -764,6 +765,16 @@ class ScreenRgbEngine:
                 )
                 self._last_key_wave_time = now_val
                 zones, self._key_waves = generate_key_wave(
+                    hits, self._key_waves, elapsed, dt=dt
+                )
+            elif mode == "click-wave":
+                dt = (
+                    0.05
+                    if self._last_key_wave_time < 0.0
+                    else max(0.01, min(0.15, now_val - self._last_key_wave_time))
+                )
+                self._last_key_wave_time = now_val
+                zones, self._key_waves = generate_click_wave(
                     hits, self._key_waves, elapsed, dt=dt
                 )
             elif mode == "combo":

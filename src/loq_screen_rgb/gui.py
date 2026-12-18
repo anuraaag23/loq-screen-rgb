@@ -29,7 +29,8 @@ _LIVE_MODES: tuple[tuple[str, SamplingMode], ...] = (
     ("Movie Cinema", "movie"),
     ("Music Pulse", "music"),
     ("Typing Ripple", "typing"),
-    ("Wave on Click", "key-wave"),
+    ("Key Shockwave", "key-wave"),
+    ("Wave on Click", "click-wave"),
     ("Typing Combo", "combo"),
     ("Typewriter", "typewriter"),
     ("Heatmap", "heatmap"),
@@ -943,9 +944,10 @@ class ControlPanelWindow:
         self._refresh_button_styles()
 
     def _on_kbd_key_click(self, zone_index: int) -> None:
-        if self._shockwave_on_click_var.get() or self._engine.get_snapshot().mode == "key-wave":
-            if self._engine.get_snapshot().mode != "key-wave":
-                self._engine.set_mode("key-wave")
+        curr_mode = self._engine.get_snapshot().mode
+        if self._shockwave_on_click_var.get() or curr_mode in ("key-wave", "click-wave"):
+            if curr_mode not in ("key-wave", "click-wave"):
+                self._engine.set_mode("click-wave")
             self._engine.trigger_key_wave(zone_index)
             self._refresh_button_styles()
             return
@@ -986,8 +988,8 @@ class ControlPanelWindow:
 
     def _on_wave_on_click_toggle(self) -> None:
         if self._shockwave_on_click_var.get():
-            self._engine.set_mode("key-wave")
-        elif self._engine.get_snapshot().mode == "key-wave":
+            self._engine.set_mode("click-wave")
+        elif self._engine.get_snapshot().mode in ("click-wave", "key-wave"):
             self._engine.set_mode("typing")
         self._refresh_button_styles()
 

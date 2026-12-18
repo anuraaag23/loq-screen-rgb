@@ -79,6 +79,7 @@ _ID_MODE_HW_WAVE = 1030
 _ID_MODE_HW_BREATH = 1031
 _ID_MODE_HW_SMOOTH = 1032
 _ID_MODE_KEY_WAVE = 1033
+_ID_MODE_CLICK_WAVE = 1034
 _ID_BRIGHT_HIGH = 1040
 _ID_BRIGHT_LOW = 1041
 _ID_BATTERY_SAVER = 1042
@@ -104,6 +105,7 @@ _MODE_CATEGORIES: tuple[tuple[str, tuple[tuple[int, str, SamplingMode], ...]], .
             (_ID_MODE_MUSIC, "Music Pulse", "music"),
             (_ID_MODE_TYPING, "Typing Ripple", "typing"),
             (_ID_MODE_KEY_WAVE, "Key Shockwave", "key-wave"),
+            (_ID_MODE_CLICK_WAVE, "Wave on Click", "click-wave"),
             (_ID_MODE_COMBO, "Typing Combo", "combo"),
             (_ID_MODE_TYPEWRITER, "Typewriter", "typewriter"),
             (_ID_MODE_HEATMAP, "Typing Heatmap", "heatmap"),

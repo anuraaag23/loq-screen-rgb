@@ -11,6 +11,7 @@ from loq_screen_rgb.color_math import (
     generate_animated_effect,
     generate_battery_gauge,
     generate_circadian_glow,
+    generate_click_wave,
     generate_combo_typing,
     generate_cpu_load,
     generate_gaming_mode,
@@ -281,6 +282,12 @@ class TestColorMath(unittest.TestCase):
         for _ in range(14):
             kw_mid, waves = generate_key_wave((False, False, False, False), waves, 1.4, dt=0.05)
         self.assertGreater(kw_mid[3].r + kw_mid[3].g + kw_mid[3].b, 80)
+
+        cw0, cwaves = generate_click_wave((True, False, False, False), [], 1.0, dt=0.05)
+        self.assertGreater(cw0[0].r + cw0[0].g + cw0[0].b, 150)
+        for _ in range(18):
+            cw_mid, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.8, dt=0.05)
+        self.assertGreater(cw_mid[3].r + cw_mid[3].g + cw_mid[3].b, 80)
 
     def test_battery_gauge_and_animated_effects(self) -> None:
         low_bat = generate_battery_gauge(15, False, 0.4)

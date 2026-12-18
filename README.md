@@ -27,7 +27,8 @@ Open-source (MIT), zero-dependency Python lighting studio for **Lenovo LOQ**, **
 - **Live Reactive Modes:**
   - `music` — WASAPI loopback beat-reactive pulse (turns off between beats & follows earphones/Bluetooth hot-swaps)
   - `typing` — strict single-zone key flash (`GetAsyncKeyState`, modifier-filtered, no neighbor bleed) + `Ctrl+C/V/S/Z/X/A/F/Y` shortcut flashes + red `Backspace`
-  - `key-wave` — **Key Shockwave**: lights the pressed key's zone and ripples an outward wave across the entire keyboard
+  - `key-wave` — **Key Shockwave**: crisp burst on the pressed zone that ripples outward across all 4 zones
+  - `click-wave` — **Wave on Click**: smooth flowing rainbow ribbon sweeping across the entire keyboard on key/mouse click
   - `combo` — typing streak / WPM heat mode (shifts cyan → gold → crimson as your combo climbs)
   - `typewriter` — crisp ivory key flash + `Enter` carriage-return sweep + red `Backspace` flash
   - `heatmap` — 4-zone live typing heatmap (cool blue → emerald → gold → hot red on your busiest zones)

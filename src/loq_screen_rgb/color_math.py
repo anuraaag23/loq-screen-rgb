@@ -19,6 +19,7 @@ SamplingMode = Literal[
     "music",
     "typing",
     "key-wave",
+    "click-wave",
     "combo",
     "typewriter",
     "heatmap",
@@ -80,6 +81,7 @@ ALL_MODES: tuple[SamplingMode, ...] = (
     "music",
     "typing",
     "key-wave",
+    "click-wave",
     "combo",
     "typewriter",
     "heatmap",
@@ -611,6 +613,50 @@ def generate_key_wave(
         else:
             sat = max(0.35, 0.94 - best_val * 0.25)
             rf, gf, bf = colorsys.hsv_to_rgb(best_hue, sat, min(1.0, best_val))
+            zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
+    return (zones[0], zones[1], zones[2], zones[3]), next_waves
+
+
+def generate_click_wave(
+    hits: tuple[bool, bool, bool, bool],
+    waves: list[tuple[int, float]],
+    elapsed_seconds: float,
+    *,
+    dt: float = 0.05,
+) -> tuple[ZoneColors, list[tuple[int, float]]]:
+    """Flowing rainbow wave on click/press: smooth wide ribbon sweeping across all zones."""
+    step_dt = max(0.01, min(0.15, float(dt)))
+    duration = 1.45
+    next_waves: list[tuple[int, float]] = [
+        (origin, age + step_dt) for origin, age in waves if age + step_dt <= duration
+    ]
+    for z in range(ZONE_COUNT):
+        if hits[z]:
+            next_waves.append((z, 0.0))
+    if len(next_waves) > 6:
+        next_waves = next_waves[-6:]
+
+    if not next_waves:
+        off = RGBColor(0, 0, 0)
+        return (off, off, off, off), next_waves
+
+    base_hue = (elapsed_seconds / 10.0) % 1.0
+    zones: list[RGBColor] = []
+    for z in range(ZONE_COUNT):
+        best_val = 0.0
+        best_hue = base_hue
+        for origin, age in next_waves:
+            front = age * 2.9
+            dist = abs(z - origin)
+            fade = max(0.0, 1.0 - (age / duration) ** 1.35)
+            val = math.exp(-((dist - front) ** 2) / 1.15) * fade
+            if val > best_val:
+                best_val = val
+                best_hue = (base_hue + z * 0.22 - age * 0.35) % 1.0
+        if best_val < 0.04:
+            zones.append(RGBColor(0, 0, 0))
+        else:
+            rf, gf, bf = colorsys.hsv_to_rgb(best_hue, 0.92, min(1.0, best_val))
             zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
     return (zones[0], zones[1], zones[2], zones[3]), next_waves
 
