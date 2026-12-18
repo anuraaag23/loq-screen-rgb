@@ -239,6 +239,8 @@ class ScreenRgbEngine:
         self._gaming_levels: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
         self._key_waves: list[tuple[int, float]] = []
         self._last_key_wave_time = -1.0
+        self._click_wave_phase = 0.0
+        self._click_wave_boost = 0.0
         self._combo_count = 0
         self._typewriter_sweep = 0.0
         self._heatmap_counts: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
@@ -374,6 +376,7 @@ class ScreenRgbEngine:
             self._gaming_levels = (0.0, 0.0, 0.0, 0.0)
             self._key_waves = []
             self._last_key_wave_time = -1.0
+            self._click_wave_boost = 0.0
             self._combo_count = 0
             self._typewriter_sweep = 0.0
             self._key_flash_color = None
@@ -570,12 +573,16 @@ class ScreenRgbEngine:
             self._save_locked()
 
     def trigger_key_wave(self, zone_index: int) -> None:
-        """Spawn an outward shockwave starting from ``zone_index`` (0..3)."""
+        """Spawn an outward shockwave or glide click-wave from ``zone_index`` (0..3)."""
         idx = max(0, min(3, int(zone_index)))
         with self._lock:
-            self._key_waves.append((idx, 0.0))
-            if len(self._key_waves) > 6:
-                self._key_waves = self._key_waves[-6:]
+            if self.sampler_config.mode == "click-wave":
+                self._click_wave_boost = min(1.0, self._click_wave_boost + 0.55)
+                self._click_wave_phase = (self._click_wave_phase + 0.25) % 1000.0
+            else:
+                self._key_waves.append((idx, 0.0))
+                if len(self._key_waves) > 6:
+                    self._key_waves = self._key_waves[-6:]
             self._force_send = True
 
     def set_app_profile(self, exe_name: str, mode: SamplingMode) -> None:
@@ -774,8 +781,12 @@ class ScreenRgbEngine:
                     else max(0.01, min(0.15, now_val - self._last_key_wave_time))
                 )
                 self._last_key_wave_time = now_val
-                zones, self._key_waves = generate_click_wave(
-                    hits, self._key_waves, elapsed, dt=dt
+                zones, self._click_wave_phase, self._click_wave_boost = generate_click_wave(
+                    hits,
+                    self._click_wave_phase,
+                    self._click_wave_boost,
+                    elapsed,
+                    dt=dt,
                 )
             elif mode == "combo":
                 zones, self._typing_levels, self._combo_count = generate_combo_typing(

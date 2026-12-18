@@ -619,46 +619,31 @@ def generate_key_wave(
 
 def generate_click_wave(
     hits: tuple[bool, bool, bool, bool],
-    waves: list[tuple[int, float]],
+    wave_phase: float,
+    boost: float,
     elapsed_seconds: float,
     *,
     dt: float = 0.05,
-) -> tuple[ZoneColors, list[tuple[int, float]]]:
-    """Flowing rainbow wave on click/press: smooth wide ribbon sweeping across all zones."""
+) -> tuple[ZoneColors, float, float]:
+    """Smooth gliding rainbow wave on click/press: no harsh shock, glides across all 4 zones."""
     step_dt = max(0.01, min(0.15, float(dt)))
-    duration = 1.45
-    next_waves: list[tuple[int, float]] = [
-        (origin, age + step_dt) for origin, age in waves if age + step_dt <= duration
-    ]
-    for z in range(ZONE_COUNT):
-        if hits[z]:
-            next_waves.append((z, 0.0))
-    if len(next_waves) > 6:
-        next_waves = next_waves[-6:]
+    any_hit = any(hits)
+    new_boost = min(1.0, boost * 0.90 + (0.45 if any_hit else 0.0))
+    if new_boost < 0.02:
+        new_boost = 0.0
 
-    if not next_waves:
-        off = RGBColor(0, 0, 0)
-        return (off, off, off, off), next_waves
+    # Gentle drift at rest; glides faster across the keyboard when keys are clicked/typed
+    speed = 0.25 + new_boost * 2.6
+    new_phase = (wave_phase + step_dt * speed) % 1000.0
 
-    base_hue = (elapsed_seconds / 10.0) % 1.0
     zones: list[RGBColor] = []
     for z in range(ZONE_COUNT):
-        best_val = 0.0
-        best_hue = base_hue
-        for origin, age in next_waves:
-            front = age * 2.9
-            dist = abs(z - origin)
-            fade = max(0.0, 1.0 - (age / duration) ** 1.35)
-            val = math.exp(-((dist - front) ** 2) / 1.15) * fade
-            if val > best_val:
-                best_val = val
-                best_hue = (base_hue + z * 0.22 - age * 0.35) % 1.0
-        if best_val < 0.04:
-            zones.append(RGBColor(0, 0, 0))
-        else:
-            rf, gf, bf = colorsys.hsv_to_rgb(best_hue, 0.92, min(1.0, best_val))
-            zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
-    return (zones[0], zones[1], zones[2], zones[3]), next_waves
+        hue = (new_phase * 0.35 + z * 0.18 + elapsed_seconds * 0.03) % 1.0
+        crest = 0.5 + 0.5 * math.sin(new_phase * 3.8 - z * 1.05)
+        val = 0.22 + 0.20 * crest + new_boost * (0.25 + 0.33 * crest)
+        rf, gf, bf = colorsys.hsv_to_rgb(hue, 0.90, min(1.0, val))
+        zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
+    return (zones[0], zones[1], zones[2], zones[3]), new_phase, new_boost
 
 
 def generate_combo_typing(
