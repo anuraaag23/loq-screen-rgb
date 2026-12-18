@@ -2,7 +2,9 @@
 
 Open-source (MIT), zero-dependency Python lighting studio for **Lenovo LOQ**, **Lenovo Legion**, and **IdeaPad Gaming** 4-zone RGB keyboards (`VID_048D`, ITE 8295 USB HID controller).
 
-> ☕ **Support the project:** [Buy Me a Chai](https://www.buymeachai.in/ryper) (`https://www.buymeachai.in/ryper`)
+> Support this free open-source project:
+>
+> [![Support on Buy Me a Chai](https://img.shields.io/badge/Support%20Me-Buy%20Me%20a%20Chai-FFB300?style=for-the-badge&logo=buymeacoffee&logoColor=1F1500)](https://www.buymeachai.in/ryper)
 
 ## Supported Laptops & How It Works
 
@@ -94,5 +96,6 @@ python -m loq_screen_rgb --list-presets
 
 ## Support
 
-If this made your Lenovo LOQ keyboard cooler, consider supporting here:
-☕ **[Buy Me a Chai](https://www.buymeachai.in/ryper)** (`https://www.buymeachai.in/ryper`)
+If this made your Lenovo LOQ keyboard cooler, you can support the project here:
+
+[![Support on Buy Me a Chai](https://img.shields.io/badge/Support%20Me-Buy%20Me%20a%20Chai-FFB300?style=for-the-badge&logo=buymeacoffee&logoColor=1F1500)](https://www.buymeachai.in/ryper)
