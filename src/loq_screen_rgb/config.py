@@ -60,7 +60,9 @@ class AppConfig:
     smart_switch: bool = False
     app_profiles: dict[str, str] = field(default_factory=_default_app_profiles)
     effect_speed: int = 2
+    wave_speed: float = 1.0
     wave_direction: str = "right"
+    typing_color_shift: bool = False
     exit_mode: str = "keep"
     exit_color: list[int] = field(default_factory=lambda: [0, 180, 255])
     static_zones: list[list[int]] = field(

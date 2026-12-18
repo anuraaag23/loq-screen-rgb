@@ -556,6 +556,8 @@ def generate_typing_ripple(
     elapsed_seconds: float,
     *,
     shortcut: str | None = None,
+    fixed_hue: float | None = None,
+    hue_shift: float = 0.0,
 ) -> tuple[ZoneColors, tuple[float, float, float, float]]:
     """Flash strictly the pressed key's zone (no neighbor flood) and fade cleanly to off."""
     levels = [lvl * 0.56 for lvl in previous_levels]
@@ -565,7 +567,7 @@ def generate_typing_ripple(
 
     levels = [0.0 if lvl < 0.06 else min(1.0, lvl) for lvl in levels]
     shortcut_color = SHORTCUT_FLASH_COLORS.get(shortcut) if shortcut else None
-    base_hue = (elapsed_seconds / 22.0) % 1.0
+    base_hue = ((elapsed_seconds / 22.0) + hue_shift) % 1.0 if fixed_hue is None else fixed_hue % 1.0
     zones: list[RGBColor] = []
     for z in range(ZONE_COUNT):
         lvl = levels[z]
@@ -575,7 +577,7 @@ def generate_typing_ripple(
         if shortcut_color is not None and hits[z]:
             zones.append(shortcut_color)
             continue
-        hue = (base_hue + 0.55 - 0.12 * z) % 1.0
+        hue = (base_hue + (0.55 - 0.12 * z if fixed_hue is None else 0.0)) % 1.0
         rf, gf, bf = colorsys.hsv_to_rgb(hue, 0.88, _led_gamma(lvl, 1.7))
         zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
     return (zones[0], zones[1], zones[2], zones[3]), (levels[0], levels[1], levels[2], levels[3])
@@ -587,9 +589,13 @@ def generate_key_wave(
     elapsed_seconds: float,
     *,
     dt: float = 0.033,
+    speed: float = 1.0,
+    fixed_hue: float | None = None,
+    hue_shift: float = 0.0,
 ) -> tuple[ZoneColors, list[tuple[int, float]]]:
     """Kinetic shockwave: sharp neon impact on pressed zone shooting outward across all zones."""
-    step_dt = max(0.01, min(0.12, float(dt)))
+    spd = max(0.35, min(3.0, float(speed)))
+    step_dt = max(0.005, min(0.12, float(dt))) * spd
     duration = 0.78
     next_waves: list[tuple[int, float]] = [
         (origin, age + step_dt) for origin, age in waves if age + step_dt <= duration
@@ -604,7 +610,7 @@ def generate_key_wave(
         off = RGBColor(0, 0, 0)
         return (off, off, off, off), next_waves
 
-    base_hue = (elapsed_seconds / 18.0) % 1.0
+    base_hue = ((elapsed_seconds / 18.0) + hue_shift) % 1.0 if fixed_hue is None else fixed_hue % 1.0
     zones: list[RGBColor] = []
     for z in range(ZONE_COUNT):
         best_val = 0.0
@@ -616,7 +622,11 @@ def generate_key_wave(
             val = math.exp(-((dist - front) ** 2) / 0.48) * fade
             if val > best_val:
                 best_val = val
-                best_hue = (base_hue + 0.52 + dist * 0.14) % 1.0
+                best_hue = (
+                    (base_hue + 0.52 + dist * 0.14) % 1.0
+                    if fixed_hue is None
+                    else (base_hue + dist * 0.03) % 1.0
+                )
         pwm = _led_gamma(best_val, 1.75)
         if pwm < 0.015:
             zones.append(RGBColor(0, 0, 0))
@@ -633,9 +643,13 @@ def generate_click_wave(
     elapsed_seconds: float,
     *,
     dt: float = 0.025,
+    speed: float = 1.0,
+    fixed_hue: float | None = None,
+    hue_shift: float = 0.0,
 ) -> tuple[ZoneColors, list[tuple[int, float]]]:
     """Velvet-smooth Chroma Ripple: raised-cosine soft attack + wide liquid wave across all 4 zones."""
-    step_dt = max(0.01, min(0.10, float(dt)))
+    spd = max(0.35, min(3.0, float(speed)))
+    step_dt = max(0.005, min(0.10, float(dt))) * spd
     duration = 1.45
     next_waves: list[tuple[int, float]] = [
         (origin, age + step_dt) for origin, age in waves if age + step_dt <= duration
@@ -650,7 +664,7 @@ def generate_click_wave(
         off = RGBColor(0, 0, 0)
         return (off, off, off, off), next_waves
 
-    base_hue = (elapsed_seconds / 14.0) % 1.0
+    base_hue = ((elapsed_seconds / 14.0) + hue_shift) % 1.0 if fixed_hue is None else fixed_hue % 1.0
     zones: list[RGBColor] = []
     for z in range(ZONE_COUNT):
         total_energy = 0.0
@@ -670,7 +684,11 @@ def generate_click_wave(
             sigma = 1.25 + age * 0.55
             energy = math.exp(-((dist - front) ** 2) / sigma) * attack * fade
             if energy > 0.004:
-                hue_i = (base_hue + 0.50 + dist * 0.15 - age * 0.16) % 1.0
+                hue_i = (
+                    (base_hue + 0.50 + dist * 0.15 - age * 0.16) % 1.0
+                    if fixed_hue is None
+                    else (base_hue + dist * 0.03) % 1.0
+                )
                 weighted_hue += hue_i * energy
                 total_energy += energy
 
@@ -762,8 +780,9 @@ def generate_typewriter(
     carriage_sweep: float,
     *,
     shortcut: str | None = None,
+    shift_hue: float | None = None,
 ) -> tuple[ZoneColors, tuple[float, float, float, float], float]:
-    """Mechanical typewriter: crisp ivory key flash, Enter carriage-return sweep, Backspace red."""
+    """Mechanical typewriter: crisp ivory (or shifting rainbow) flash, Enter sweep, Backspace red."""
     levels = [lvl * 0.48 for lvl in previous_levels]
     for z in range(ZONE_COUNT):
         if hits[z]:
@@ -793,7 +812,11 @@ def generate_typewriter(
         elif shortcut == "backspace" and hits[z]:
             zones.append(RGBColor(255, 35, 35))
         elif lvl > 0.0:
-            zones.append(RGBColor(round(255 * lvl), round(220 * lvl), round(175 * lvl)).clamped())
+            if shift_hue is not None:
+                rf, gf, bf = colorsys.hsv_to_rgb((shift_hue + 0.06 * z) % 1.0, 0.85, _led_gamma(lvl, 1.6))
+                zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
+            else:
+                zones.append(RGBColor(round(255 * lvl), round(220 * lvl), round(175 * lvl)).clamped())
         else:
             zones.append(RGBColor(0, 0, 0))
     return (zones[0], zones[1], zones[2], zones[3]), (levels[0], levels[1], levels[2], levels[3]), new_sweep
@@ -896,9 +919,11 @@ def generate_battery_gauge(
     return (zones[0], zones[1], zones[2], zones[3])
 
 
-def generate_animated_effect(effect_name: str, elapsed_seconds: float) -> ZoneColors:
-    """Generate software 4-zone animations (ambient-drift, rainbow, fire, matrix, police)."""
-    t = max(0.0, float(elapsed_seconds))
+def generate_animated_effect(
+    effect_name: str, elapsed_seconds: float, *, speed: float = 1.0
+) -> ZoneColors:
+    """Generate software 4-zone animations scaled by ``speed`` (0.35x..3.0x)."""
+    t = max(0.0, float(elapsed_seconds)) * max(0.35, min(3.0, float(speed)))
     if effect_name == "ambient-drift":
         return generate_ambient_drift(t)
 

@@ -87,6 +87,7 @@ _ID_BATTERY_SAVER = 1042
 _ID_STARTUP = 1043
 _ID_NIGHT_MODE = 1044
 _ID_SMART_SWITCH = 1045
+_ID_TYPING_COLOR_SHIFT = 1046
 _ID_EXIT = 1099
 
 _MODE_CATEGORIES: tuple[tuple[str, tuple[tuple[int, str, SamplingMode], ...]], ...] = (
@@ -247,6 +248,8 @@ class TrayCallbacks:
     set_night_mode: Callable[[bool], None] | None = None
     get_smart_switch: Callable[[], bool] | None = None
     set_smart_switch: Callable[[bool], None] | None = None
+    get_typing_color_shift: Callable[[], bool] | None = None
+    set_typing_color_shift: Callable[[bool], None] | None = None
     enable_hotkeys: bool = True
     open_gui: Callable[[], None] | None = None
     is_startup_enabled: Callable[[], bool] | None = None
@@ -513,6 +516,14 @@ class WindowsTrayIcon:
                     _ID_SMART_SWITCH,
                     "Smart Switch (Auto Movie/Music/Typing)",
                 )
+            if self._cb.get_typing_color_shift is not None:
+                tc_on = self._cb.get_typing_color_shift()
+                user32.AppendMenuW(
+                    settings_sub,
+                    _MF_STRING | (_MF_CHECKED if tc_on else 0),
+                    _ID_TYPING_COLOR_SHIFT,
+                    "Shift Color on Typing",
+                )
             if self._cb.get_battery_saver is not None:
                 bs_on = self._cb.get_battery_saver()
                 user32.AppendMenuW(
@@ -584,6 +595,12 @@ class WindowsTrayIcon:
                     self._cb.set_night_mode(not self._cb.get_night_mode())
                 elif cmd == _ID_SMART_SWITCH and self._cb.get_smart_switch and self._cb.set_smart_switch:
                     self._cb.set_smart_switch(not self._cb.get_smart_switch())
+                elif (
+                    cmd == _ID_TYPING_COLOR_SHIFT
+                    and self._cb.get_typing_color_shift
+                    and self._cb.set_typing_color_shift
+                ):
+                    self._cb.set_typing_color_shift(not self._cb.get_typing_color_shift())
                 elif cmd == _ID_BATTERY_SAVER and self._cb.get_battery_saver and self._cb.set_battery_saver:
                     self._cb.set_battery_saver(not self._cb.get_battery_saver())
                 elif cmd == _ID_STARTUP and self._cb.is_startup_enabled and self._cb.set_startup_enabled:

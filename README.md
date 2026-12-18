@@ -26,9 +26,9 @@ Open-source (MIT), zero-dependency Python lighting studio for **Lenovo LOQ**, **
   - `vibrant`, `dominant`, `average`, `ambient` (glare-damped screen halo), and `movie` (auto-crops 21:9 letterbox/4:3 pillarbox bars, ignores bottom-center subtitles, scene-cut adaptive smoothing)
 - **Live Reactive Modes:**
   - `music` — WASAPI loopback beat-reactive pulse (turns off between beats & follows earphones/Bluetooth hot-swaps)
-  - `typing` — strict single-zone key flash (`GetAsyncKeyState`, modifier-filtered, no neighbor bleed) + `Ctrl+C/V/S/Z/X/A/F/Y` shortcut flashes + red `Backspace`
-  - `key-wave` — **Key Shockwave**: crisp burst on the pressed zone that ripples outward across all 4 zones
-  - `click-wave` — **Wave on Click**: smooth flowing rainbow ribbon sweeping across the entire keyboard on key/mouse click
+  - `typing` — strict single-zone key flash (`GetAsyncKeyState`, modifier-filtered, no neighbor bleed) + `Ctrl+C/V/S/Z/X/A/F/Y` shortcut flashes + red `Backspace` + optional continuous color shifting (`--typing-color-shift` / **Shift Color on Typing**)
+  - `key-wave` — **Key Shockwave**: crisp burst on the pressed zone that ripples outward across all 4 zones (speed adjustable via `--wave-speed` / **Wave Speed**)
+  - `click-wave` — **Wave on Click**: smooth flowing rainbow ribbon sweeping across the entire keyboard on key/mouse click (speed adjustable via `--wave-speed` / **Wave Speed**, steady or color-shifting with **Shift Color on Typing**)
   - `combo` — typing streak / WPM heat mode (shifts cyan → gold → crimson as your combo climbs)
   - `typewriter` — crisp ivory key flash + `Enter` carriage-return sweep + red `Backspace` flash
   - `heatmap` — 4-zone live typing heatmap (cool blue → emerald → gold → hot red on your busiest zones)
@@ -42,7 +42,7 @@ Open-source (MIT), zero-dependency Python lighting studio for **Lenovo LOQ**, **
   - **12 Quick Presets:** `cyberpunk`, `sunset`, `ocean`, `emerald`, `crimson`, `ice`, `aurora`, `synthwave`, `forest`, `gold`, `lavender`, `neon-lime`
   - **8 Smart Combos (`--combo` & GUI):** `movie-night`, `focus-coding`, `speed-typing`, `fps-gaming`, `party-audio`, `late-night`, `zen-break`, `cyber-show`
 - **4-Tab Dark-Mode Control Panel (`--gui`) + Categorized System Tray (`--tray`):**
-  - **Keyboard Studio Tab:** Interactive full QWERTY + Arrow + Numpad visual keyboard with 1-click color swatches, custom color picker, and click-to-shockwave testing
+  - **Keyboard Studio Tab:** Interactive full QWERTY + Arrow + Numpad visual keyboard with 1-click color swatches, custom color picker, **Wave Speed** slider (`0.4x–2.5x`), **Shift Color on Typing** toggle, and click-to-wave testing
   - **Smart Switch (`--smart-switch`, GUI & Tray):** Automatically detects **Movies**, **Background Music / System Audio**, **Typing**, and **Gaming**, and smoothly returns to your base mode when idle
   - **Pomodoro Focus Timer**, **Auto App Profiles**, **Night Comfort Mode**, **Auto Battery Saver**, **Idle Auto-Off**, **Global Hotkeys** (`Ctrl+Alt+F11` Next Mode, `Ctrl+Alt+F12` Pause), **Start with Windows**, and `--flash COLOR` alerts
 
@@ -85,6 +85,7 @@ $env:PYTHONPATH = "src"
 python -m loq_screen_rgb --gui --tray
 python -m loq_screen_rgb --smart-switch --preview
 python -m loq_screen_rgb --mode key-wave --preview
+python -m loq_screen_rgb --mode click-wave --wave-speed 1.5 --typing-color-shift --preview
 python -m loq_screen_rgb --mode typing --preview
 python -m loq_screen_rgb --mode combo --preview
 python -m loq_screen_rgb --mode gaming --preview

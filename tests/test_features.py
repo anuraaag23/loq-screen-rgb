@@ -692,6 +692,78 @@ class TestNewFeatures(unittest.TestCase):
         engine_ss.step(now=engine_ss._start_time + 1.0)
         self.assertEqual(engine_ss.get_snapshot().mode, "off")
 
+    def test_wave_speed_and_typing_color_shift_engine_and_cli(self) -> None:
+        # Repeat zone-0 hits while typing: color-shift OFF holds static zone hue; ON rotates hue
+        keys = FakeKeyActivityReader(
+            [
+                (True, False, False, False),
+                (False, False, False, False),
+                (True, False, False, False),
+                (False, False, False, False),
+                (True, False, False, False),
+            ]
+        )
+        red = RGBColor(255, 0, 0)
+        engine = ScreenRgbEngine(
+            _NoCapture(),
+            DryRunTransport(),
+            SamplerConfig(mode="typing"),
+            SyncConfig(
+                fps=20.0,
+                wave_speed=2.2,
+                typing_color_shift=False,
+                static_zones=(red, red, red, red),
+            ),
+            key_reader=keys,
+        )
+        t0 = engine._start_time
+        z_steady_1 = engine.step(now=t0)
+        engine.step(now=t0 + 0.1)
+        z_steady_2 = engine.step(now=t0 + 0.2)
+        assert z_steady_1 is not None and z_steady_2 is not None
+        self.assertEqual(z_steady_1[0], z_steady_2[0])
+        self.assertGreater(z_steady_1[0].r, z_steady_1[0].b)
+
+        engine.set_typing_color_shift(True)
+        engine.set_wave_speed(1.6)
+        snap = engine.get_snapshot()
+        self.assertTrue(snap.typing_color_shift)
+        self.assertAlmostEqual(snap.wave_speed, 1.6, places=2)
+
+        engine.step(now=t0 + 0.3)
+        z_shifted = engine.step(now=t0 + 0.4)
+        assert z_shifted is not None
+        self.assertNotEqual(z_shifted[0], z_steady_1[0])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = Path(tmp) / "config.json"
+            save_config(AppConfig(wave_speed=1.75, typing_color_shift=True), cfg_path)
+            loaded = load_config(cfg_path)
+            self.assertAlmostEqual(loaded.wave_speed, 1.75, places=2)
+            self.assertTrue(loaded.typing_color_shift)
+
+        rc = main(
+            [
+                "--dry-run",
+                "--no-config",
+                "--mode",
+                "click-wave",
+                "--wave-speed",
+                "1.5",
+                "--typing-color-shift",
+                "--frames",
+                "2",
+                "--fps",
+                "1000",
+            ],
+            capturer=_NoCapture(),
+            transport=DryRunTransport(),
+            audio_meter=FakeAudioMeter([0.0]),
+            key_reader=FakeKeyActivityReader([(True, False, False, False), (False, False, False, False)]),
+            app_reader=FakeForegroundAppReader("explorer.exe"),
+        )
+        self.assertEqual(rc, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -322,6 +322,39 @@ class TestColorMath(unittest.TestCase):
             self.assertEqual(len(zones), 4)
             self.assertTrue(any(c.r + c.g + c.b > 0 for c in zones))
 
+    def test_wave_speed_scaling_and_steady_vs_shifting_hue(self) -> None:
+        # Higher speed advances click-wave age and animated effect phase proportionally
+        _, waves_1x = generate_click_wave((True, False, False, False), [], 1.0, dt=0.025, speed=1.0)
+        _, waves_2x = generate_click_wave((True, False, False, False), [], 1.0, dt=0.025, speed=2.0)
+        for _ in range(12):
+            cw_1x, waves_1x = generate_click_wave((False, False, False, False), waves_1x, 1.1, dt=0.025, speed=1.0)
+            cw_2x, waves_2x = generate_click_wave((False, False, False, False), waves_2x, 1.1, dt=0.025, speed=2.0)
+        self.assertAlmostEqual(waves_2x[0][1], waves_1x[0][1] * 2.0, places=5)
+        self.assertGreater(cw_2x[3].r + cw_2x[3].g + cw_2x[3].b, cw_1x[3].r + cw_1x[3].g + cw_1x[3].b)
+
+        # Animated effects scale time linearly with speed
+        self.assertEqual(
+            generate_animated_effect("rainbow", 1.0, speed=2.0),
+            generate_animated_effect("rainbow", 2.0, speed=1.0),
+        )
+
+        # Steady hue locks typing ripple color across elapsed times; shifting hue changes it
+        steady_a, _ = generate_typing_ripple((True, False, False, False), (0.0,) * 4, 1.0, fixed_hue=0.0)
+        steady_b, _ = generate_typing_ripple((True, False, False, False), (0.0,) * 4, 12.0, fixed_hue=0.0)
+        self.assertEqual(steady_a[0], steady_b[0])
+        self.assertGreater(steady_a[0].r, steady_a[0].b)
+
+        shifted, _ = generate_typing_ripple(
+            (True, False, False, False), (0.0,) * 4, 1.0, fixed_hue=None, hue_shift=0.35
+        )
+        self.assertNotEqual(shifted[0], steady_a[0])
+
+        # Typewriter shifts off neutral ivory only when shift_hue is enabled
+        ivory, _, _ = generate_typewriter((True, False, False, False), (0.0,) * 4, 0.0)
+        tinted, _, _ = generate_typewriter((True, False, False, False), (0.0,) * 4, 0.0, shift_hue=0.0)
+        self.assertEqual(ivory[0], RGBColor(255, 220, 175))
+        self.assertLess(tinted[0].b, 60)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -196,6 +196,7 @@ class ControlPanelWindow:
         self._night_var = tk.BooleanVar(value=False)
         self._auto_prof_var = tk.BooleanVar(value=False)
         self._smart_switch_var = tk.BooleanVar(value=False)
+        self._typing_color_shift_var = tk.BooleanVar(value=False)
         self._startup_var = tk.BooleanVar(value=is_startup_enabled())
 
         self._build_ui()
@@ -391,6 +392,7 @@ class ControlPanelWindow:
         self._gamma_var = tk.DoubleVar(value=0.85)
         self._min_b_var = tk.DoubleVar(value=0.0)
         self._crop_var = tk.DoubleVar(value=0.08)
+        self._wave_speed_var = tk.DoubleVar(value=1.0)
 
         slider_specs: tuple[tuple[str, tk.DoubleVar, float, float, float], ...] = (
             ("FPS", self._fps_var, 4.0, 40.0, 1.0),
@@ -399,6 +401,7 @@ class ControlPanelWindow:
             ("Gamma", self._gamma_var, 0.4, 1.8, 0.05),
             ("Min Glow", self._min_b_var, 0.0, 0.5, 0.02),
             ("Crop Bars", self._crop_var, 0.0, 0.25, 0.01),
+            ("Wave Speed", self._wave_speed_var, 0.4, 2.5, 0.1),
         )
         sgrid = tk.Frame(sliders_card, bg=_CARD)
         sgrid.pack(fill="x", padx=12, pady=(0, 8))
@@ -452,6 +455,7 @@ class ControlPanelWindow:
             ("Night Mode", self._night_var, self._on_night_toggle),
             ("Battery Saver", self._battery_var, self._on_battery_toggle),
             ("Wave on Click", self._shockwave_on_click_var, self._on_wave_on_click_toggle),
+            ("Shift Color on Typing", self._typing_color_shift_var, self._on_typing_color_shift_toggle),
         ):
             tk.Checkbutton(
                 qrow,
@@ -726,6 +730,43 @@ class ControlPanelWindow:
                 command=self._on_kbd_action_change,
             ).pack(side="right", padx=4)
 
+        wrow = tk.Frame(swatch_card, bg=_CARD)
+        wrow.pack(fill="x", padx=12, pady=(0, 10))
+        tk.Label(
+            wrow,
+            text="Wave Speed:",
+            bg=_CARD,
+            fg=_MUTED,
+            font=("Segoe UI", 8, "bold"),
+        ).pack(side="left")
+        tk.Scale(
+            wrow,
+            variable=self._wave_speed_var,
+            from_=0.4,
+            to=2.5,
+            resolution=0.1,
+            orient="horizontal",
+            length=170,
+            bg=_CARD,
+            fg=_TEXT,
+            troughcolor=_BG,
+            highlightthickness=0,
+            font=("Segoe UI", 8),
+            command=lambda _v: self._on_slider_change(),
+        ).pack(side="left", padx=(6, 16))
+        tk.Checkbutton(
+            wrow,
+            text="Shift Color on Typing",
+            variable=self._typing_color_shift_var,
+            bg=_CARD,
+            fg=_TEXT,
+            selectcolor=_BG,
+            activebackground=_CARD,
+            activeforeground=_TEXT,
+            font=("Segoe UI", 8, "bold"),
+            command=self._on_typing_color_shift_toggle,
+        ).pack(side="left")
+
         # --- TAB 4: Automation & Timer ---
         timer_card = self._make_card(tab_auto)
         tk.Label(
@@ -856,12 +897,14 @@ class ControlPanelWindow:
         self._gamma_var.set(round(snap.gamma, 2))
         self._min_b_var.set(round(snap.min_brightness, 2))
         self._crop_var.set(round(snap.crop_top, 2))
+        self._wave_speed_var.set(round(snap.wave_speed, 2))
         self._speed_var.set(snap.effect_speed)
         self._pause_var.set(snap.paused)
         self._night_var.set(snap.night_mode)
         self._battery_var.set(snap.battery_saver)
         self._auto_prof_var.set(snap.auto_profiles)
         self._smart_switch_var.set(snap.smart_switch)
+        self._typing_color_shift_var.set(snap.typing_color_shift)
         self._shockwave_on_click_var.set(snap.mode == "click-wave")
         if snap.mode in ("click-wave", "key-wave"):
             self._kbd_action_var.set(snap.mode)
@@ -928,6 +971,7 @@ class ControlPanelWindow:
             min_brightness=float(self._min_b_var.get()),
             crop_top=crop,
             crop_bottom=crop,
+            wave_speed=float(self._wave_speed_var.get()),
         )
 
     def _on_hw_speed(self) -> None:
@@ -1052,6 +1096,9 @@ class ControlPanelWindow:
     def _on_smart_switch_toggle(self) -> None:
         self._engine.set_smart_switch(bool(self._smart_switch_var.get()))
 
+    def _on_typing_color_shift_toggle(self) -> None:
+        self._engine.set_typing_color_shift(bool(self._typing_color_shift_var.get()))
+
     def _on_wave_on_click_toggle(self) -> None:
         if self._shockwave_on_click_var.get():
             self._kbd_action_var.set("click-wave")
@@ -1083,6 +1130,7 @@ class ControlPanelWindow:
         self._night_var.set(snap.night_mode)
         self._auto_prof_var.set(snap.auto_profiles)
         self._smart_switch_var.set(snap.smart_switch)
+        self._typing_color_shift_var.set(snap.typing_color_shift)
         self._shockwave_on_click_var.set(snap.mode == "click-wave")
         if snap.mode in ("click-wave", "key-wave"):
             self._kbd_action_var.set(snap.mode)

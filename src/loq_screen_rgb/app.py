@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import colorsys
 import ctypes
 from ctypes import wintypes
 import os
@@ -146,7 +147,9 @@ class SyncConfig:
     smart_switch: bool = False
     app_profiles: dict[str, str] = field(default_factory=_default_app_profiles)
     effect_speed: int = 2
+    wave_speed: float = 1.0
     wave_direction: Literal["left", "right"] = "right"
+    typing_color_shift: bool = False
     static_zones: ZoneColors = _DEFAULT_STATIC_ZONES
     exit_mode: ExitMode = "keep"
     exit_color: RGBColor = RGBColor(0, 180, 255)
@@ -160,6 +163,8 @@ class SyncConfig:
             raise ValueError("idle_timeout_sec must be >= 0")
         if not 1 <= self.effect_speed <= 4:
             raise ValueError("effect_speed must be between 1 and 4")
+        if not 0.35 <= self.wave_speed <= 3.0:
+            raise ValueError("wave_speed must be between 0.35 and 3.0")
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,7 +196,9 @@ class EngineSnapshot:
     crop_top: float
     crop_bottom: float
     effect_speed: int
+    wave_speed: float
     wave_direction: Literal["left", "right"]
+    typing_color_shift: bool
     static_zones: ZoneColors
     current_zones: ZoneColors
 
@@ -245,6 +252,7 @@ class ScreenRgbEngine:
         self._click_waves: list[tuple[int, float]] = []
         self._last_key_wave_time = -1.0
         self._combo_count = 0
+        self._typing_hue_shift = 0.0
         self._typewriter_sweep = 0.0
         self._heatmap_counts: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
         self._key_flash_color: RGBColor | None = None
@@ -301,7 +309,9 @@ class ScreenRgbEngine:
             smart_switch=sy.smart_switch,
             app_profiles=dict(sy.app_profiles),
             effect_speed=sy.effect_speed,
+            wave_speed=sy.wave_speed,
             wave_direction=sy.wave_direction,
+            typing_color_shift=sy.typing_color_shift,
             exit_mode=sy.exit_mode,
             exit_color=[sy.exit_color.r, sy.exit_color.g, sy.exit_color.b],
             static_zones=[[z.r, z.g, z.b] for z in sy.static_zones],
@@ -591,6 +601,8 @@ class ScreenRgbEngine:
         idx = max(0, min(3, int(zone_index)))
         with self._lock:
             self._last_typing_time = time.monotonic()
+            if self.sync_config.typing_color_shift:
+                self._typing_hue_shift = (self._typing_hue_shift + 0.09) % 1.0
             if self.sampler_config.mode == "click-wave":
                 self._click_waves.append((idx, 0.0))
                 if len(self._click_waves) > 6:
@@ -661,6 +673,25 @@ class ScreenRgbEngine:
             self._force_send = True
             self._save_locked()
 
+    def set_wave_speed(self, speed: float) -> None:
+        with self._lock:
+            self.sync_config.wave_speed = max(0.35, min(3.0, float(speed)))
+            self._save_locked()
+
+    def set_typing_color_shift(self, enabled: bool) -> None:
+        with self._lock:
+            self.sync_config.typing_color_shift = bool(enabled)
+            self._force_send = True
+            self._save_locked()
+
+    def _steady_key_hue_locked(self) -> float:
+        for z in self.sync_config.static_zones:
+            if z.r + z.g + z.b > 30:
+                h, s, _ = colorsys.rgb_to_hsv(z.r / 255.0, z.g / 255.0, z.b / 255.0)
+                if s > 0.15:
+                    return h
+        return 0.53
+
     def set_static_zones(self, zones: ZoneColors) -> None:
         with self._lock:
             self.sync_config.static_zones = zones
@@ -687,6 +718,7 @@ class ScreenRgbEngine:
         min_brightness: float | None = None,
         crop_top: float | None = None,
         crop_bottom: float | None = None,
+        wave_speed: float | None = None,
     ) -> None:
         with self._lock:
             sc = self.sampler_config
@@ -708,6 +740,8 @@ class ScreenRgbEngine:
             )
             if fps is not None and fps > 0.0:
                 self.sync_config.fps = float(fps)
+            if wave_speed is not None:
+                self.sync_config.wave_speed = max(0.35, min(3.0, float(wave_speed)))
             self._force_send = True
             self._save_locked()
 
@@ -747,7 +781,9 @@ class ScreenRgbEngine:
                 crop_top=sc.crop_top,
                 crop_bottom=sc.crop_bottom,
                 effect_speed=sy.effect_speed,
+                wave_speed=sy.wave_speed,
                 wave_direction=sy.wave_direction,
+                typing_color_shift=sy.typing_color_shift,
                 static_zones=sy.static_zones,
                 current_zones=zones,
             )
@@ -761,10 +797,12 @@ class ScreenRgbEngine:
         now_val: float,
     ) -> tuple[ZoneColors | None, float]:
         mode = sampler_cfg.mode
+        wave_spd = self.sync_config.wave_speed
+        color_shift = self.sync_config.typing_color_shift
         if mode in ANIMATED_EFFECT_MODES:
             self._capture_blocked_logged = False
             alpha = min(sampler_cfg.smoothing, 0.25) if mode == "ambient-drift" else 1.0
-            return generate_animated_effect(mode, now_val - self._start_time), alpha
+            return generate_animated_effect(mode, now_val - self._start_time, speed=wave_spd), alpha
 
         if mode in ("typing", "key-wave", "click-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
             self._capture_blocked_logged = False
@@ -776,9 +814,19 @@ class ScreenRgbEngine:
             hits, shortcut = self._key_reader.poll_key_events()
             if any(hits):
                 self._last_typing_time = now_val
+                if color_shift:
+                    self._typing_hue_shift = (self._typing_hue_shift + 0.09) % 1.0
+            with self._lock:
+                fixed_hue = None if color_shift else self._steady_key_hue_locked()
+                hue_shift = self._typing_hue_shift
             if mode == "typing":
                 zones, self._typing_levels = generate_typing_ripple(
-                    hits, self._typing_levels, elapsed, shortcut=shortcut
+                    hits,
+                    self._typing_levels,
+                    elapsed,
+                    shortcut=shortcut,
+                    fixed_hue=fixed_hue,
+                    hue_shift=hue_shift,
                 )
             elif mode == "key-wave":
                 dt = (
@@ -788,7 +836,13 @@ class ScreenRgbEngine:
                 )
                 self._last_key_wave_time = now_val
                 zones, self._key_waves = generate_key_wave(
-                    hits, self._key_waves, elapsed, dt=dt
+                    hits,
+                    self._key_waves,
+                    elapsed,
+                    dt=dt,
+                    speed=wave_spd,
+                    fixed_hue=fixed_hue,
+                    hue_shift=hue_shift,
                 )
             elif mode == "click-wave":
                 dt = (
@@ -798,7 +852,13 @@ class ScreenRgbEngine:
                 )
                 self._last_key_wave_time = now_val
                 zones, self._click_waves = generate_click_wave(
-                    hits, self._click_waves, elapsed, dt=dt
+                    hits,
+                    self._click_waves,
+                    elapsed,
+                    dt=dt,
+                    speed=wave_spd,
+                    fixed_hue=fixed_hue,
+                    hue_shift=hue_shift,
                 )
             elif mode == "combo":
                 zones, self._typing_levels, self._combo_count = generate_combo_typing(
@@ -806,7 +866,11 @@ class ScreenRgbEngine:
                 )
             elif mode == "typewriter":
                 zones, self._typing_levels, self._typewriter_sweep = generate_typewriter(
-                    hits, self._typing_levels, self._typewriter_sweep, shortcut=shortcut
+                    hits,
+                    self._typing_levels,
+                    self._typewriter_sweep,
+                    shortcut=shortcut,
+                    shift_hue=((0.53 + hue_shift) % 1.0) if color_shift else None,
                 )
             elif mode == "heatmap":
                 zones, self._heatmap_counts, self._typing_levels = generate_typing_heatmap(
@@ -1236,7 +1300,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--crop-bottom", type=float, default=None, help="Ignore bottom fraction")
     parser.add_argument("--delta", type=int, default=None, help="Minimum channel change to send HID report")
     parser.add_argument("--speed", type=int, choices=(1, 2, 3, 4), default=None, help="Hardware effect speed")
+    parser.add_argument("--wave-speed", type=float, default=None, help="Wave/ripple animation speed multiplier (0.35..3.0)")
     parser.add_argument("--wave-dir", choices=("left", "right"), default=None, help="Hardware wave direction")
+    parser.add_argument(
+        "--typing-color-shift",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Cycle colors automatically on continuous typing",
+    )
     parser.add_argument(
         "--battery-saver",
         action=argparse.BooleanOptionalAction,
@@ -1481,7 +1552,13 @@ def main(
         ),
         app_profiles=dict(saved.app_profiles),
         effect_speed=saved.effect_speed if args.speed is None else args.speed,
+        wave_speed=max(0.35, min(3.0, saved.wave_speed if args.wave_speed is None else args.wave_speed)),
         wave_direction=(args.wave_dir or saved.wave_direction),  # type: ignore[arg-type]
+        typing_color_shift=(
+            saved.typing_color_shift
+            if args.typing_color_shift is None
+            else args.typing_color_shift
+        ),
         static_zones=static_zones,
         exit_mode=(args.exit_mode or saved.exit_mode),  # type: ignore[arg-type]
         exit_color=parse_color_arg(args.exit_color) if args.exit_color else saved.get_exit_color(),
@@ -1550,6 +1627,8 @@ def main(
                 set_night_mode=engine.set_night_mode,
                 get_smart_switch=lambda: engine.get_snapshot().smart_switch,
                 set_smart_switch=engine.set_smart_switch,
+                get_typing_color_shift=lambda: engine.get_snapshot().typing_color_shift,
+                set_typing_color_shift=engine.set_typing_color_shift,
                 enable_hotkeys=sync_cfg.hotkeys,
                 open_gui=_open_gui,
                 is_startup_enabled=is_startup_enabled,
