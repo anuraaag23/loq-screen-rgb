@@ -12,14 +12,14 @@ from .color_math import ALL_MODES, COLOR_PRESETS, SMART_COMBOS, SamplingMode
 from .config import is_startup_enabled, set_startup_enabled
 from .protocol import Brightness, RGBColor, ZoneColors
 
-_BG = "#11141a"
-_CARD = "#1b2029"
-_CARD_BORDER = "#2a3140"
-_BTN_BG = "#232a36"
+_BG = "#0b0f17"
+_CARD = "#131924"
+_CARD_BORDER = "#243044"
+_BTN_BG = "#1d2636"
 _ACCENT = "#38bdf8"
-_ACCENT_TEXT = "#0b1117"
-_TEXT = "#e6edf3"
-_MUTED = "#8b949e"
+_ACCENT_TEXT = "#081018"
+_TEXT = "#f1f5f9"
+_MUTED = "#94a3b8"
 
 _LIVE_MODES: tuple[tuple[str, SamplingMode], ...] = (
     ("Vibrant", "vibrant"),
@@ -146,7 +146,16 @@ class ControlPanelWindow:
         self.root = tk.Tk()
         self.root.title("LOQ Keyboard RGB")
         self.root.configure(bg=_BG)
-        self.root.resizable(False, False)
+        self.root.resizable(True, True)
+        self.root.minsize(920, 680)
+        self.root.geometry("1180x780")
+        try:
+            self.root.state("zoomed")
+        except tk.TclError:
+            pass
+        self._is_fullscreen = False
+        self.root.bind("<F11>", lambda _e: self._toggle_fullscreen())
+        self.root.bind("<Escape>", lambda _e: self._exit_fullscreen())
         self.root.protocol("WM_DELETE_WINDOW", self._handle_close)
 
         style = ttk.Style(self.root)
@@ -171,6 +180,7 @@ class ControlPanelWindow:
         self._zone_labels: list[int] = []
         self._static_buttons: list[tk.Button] = []
         self._kbd_keys: list[tuple[int, int, int]] = []
+        self._kbd_rects: list[tuple[int, int, int, float, float, float]] = []
         self._brush_color = RGBColor(0, 220, 255)
         self._shockwave_on_click_var = tk.BooleanVar(value=True)
 
@@ -189,39 +199,103 @@ class ControlPanelWindow:
         self._syncing_ui = False
         self._schedule_refresh()
 
-    def _make_card(self, parent: tk.Misc) -> tk.Frame:
+    def _make_card(self, parent: tk.Misc, *, expand: bool = False) -> tk.Frame:
         frame = tk.Frame(
             parent, bg=_CARD, highlightbackground=_CARD_BORDER, highlightthickness=1
         )
-        frame.pack(fill="x", padx=12, pady=6)
+        frame.pack(fill="both" if expand else "x", expand=expand, padx=14, pady=6)
         return frame
+
+    def _toggle_fullscreen(self) -> None:
+        self._is_fullscreen = not self._is_fullscreen
+        self.root.attributes("-fullscreen", self._is_fullscreen)
+        self._fs_btn.configure(
+            text="Exit Fullscreen (F11)" if self._is_fullscreen else "Fullscreen (F11)"
+        )
+
+    def _exit_fullscreen(self) -> None:
+        if self._is_fullscreen:
+            self._toggle_fullscreen()
+
+    def _layout_preview_canvas(self, width: int) -> None:
+        w = max(460, int(width))
+        gap = 10
+        cell_w = max(80.0, (w - gap * 5) / 4.0)
+        for i in range(4):
+            x0 = gap + i * (cell_w + gap)
+            self._preview_canvas.coords(self._zone_rects[i], x0, 6, x0 + cell_w, 42)
+            self._preview_canvas.coords(self._zone_labels[i], x0 + cell_w / 2.0, 52)
+
+    def _layout_keyboard_canvas(self, width: int, height: int) -> None:
+        w = max(500, int(width))
+        h = max(220, int(height))
+        max_units = max(sum(wu for _, wu, _ in row) for row in _KEYBOARD_ROWS)
+        unit_px = max(26.0, (w - 28.0) / max_units)
+        row_count = len(_KEYBOARD_ROWS)
+        row_step = max(28.0, min(68.0, (h - 24.0) / row_count))
+        key_h = max(22.0, row_step - 7.0)
+        gap = max(3.0, unit_px * 0.10)
+        total_w = max_units * unit_px
+        x_start = max(10.0, (w - total_w) / 2.0)
+        total_h = row_count * row_step
+        y_start = max(8.0, (h - total_h) / 2.0)
+        font_sz = max(7, min(11, int(key_h * 0.25)))
+
+        idx = 0
+        for r_idx, row in enumerate(_KEYBOARD_ROWS):
+            x_cur = x_start
+            y0 = y_start + r_idx * row_step
+            for _label, width_u, _z_idx in row:
+                kw = width_u * unit_px - gap
+                rect, txt, _z = self._kbd_keys[idx]
+                self._kbd_canvas.coords(rect, x_cur, y0, x_cur + kw, y0 + key_h)
+                self._kbd_canvas.coords(txt, x_cur + kw / 2.0, y0 + key_h / 2.0)
+                self._kbd_canvas.itemconfigure(txt, font=("Segoe UI", font_sz, "bold"))
+                x_cur += width_u * unit_px
+                idx += 1
 
     def _build_ui(self) -> None:
         # Top Live 4-Zone Preview Bar (always visible above tabs)
         top_card = self._make_card(self.root)
         hdr = tk.Frame(top_card, bg=_CARD)
-        hdr.pack(fill="x", padx=12, pady=(8, 4))
+        hdr.pack(fill="x", padx=14, pady=(10, 4))
         tk.Label(
-            hdr, text="LOQ Keyboard RGB", bg=_CARD, fg=_TEXT, font=("Segoe UI", 11, "bold")
+            hdr, text="LOQ Keyboard RGB", bg=_CARD, fg=_TEXT, font=("Segoe UI", 13, "bold")
         ).pack(side="left")
+        self._fs_btn = tk.Button(
+            hdr,
+            text="Fullscreen (F11)",
+            relief="flat",
+            bg=_BTN_BG,
+            fg=_TEXT,
+            cursor="hand2",
+            font=("Segoe UI", 8, "bold"),
+            padx=10,
+            pady=3,
+            command=self._toggle_fullscreen,
+        )
+        self._fs_btn.pack(side="right", padx=(10, 0))
         tk.Label(
-            hdr, textvariable=self._status_var, bg=_CARD, fg=_ACCENT, font=("Segoe UI", 9)
+            hdr, textvariable=self._status_var, bg=_CARD, fg=_ACCENT, font=("Segoe UI", 10, "bold")
         ).pack(side="right")
 
         self._preview_canvas = tk.Canvas(
-            top_card, width=490, height=54, bg=_BG, highlightthickness=0
+            top_card, width=880, height=62, bg=_BG, highlightthickness=0
         )
-        self._preview_canvas.pack(padx=12, pady=(0, 8))
+        self._preview_canvas.pack(fill="x", padx=14, pady=(0, 10))
         for i in range(4):
-            x0 = 6 + i * 121
             rect = self._preview_canvas.create_rectangle(
-                x0, 5, x0 + 113, 37, fill="#1f2937", outline="#334155", width=1
+                0, 6, 100, 42, fill="#1f2937", outline="#334155", width=1
             )
             lbl = self._preview_canvas.create_text(
-                x0 + 56, 46, text=f"Zone {i + 1}", fill=_MUTED, font=("Segoe UI", 8)
+                50, 52, text=f"Zone {i + 1}", fill=_MUTED, font=("Segoe UI", 8, "bold")
             )
             self._zone_rects.append(rect)
             self._zone_labels.append(lbl)
+        self._layout_preview_canvas(880)
+        self._preview_canvas.bind(
+            "<Configure>", lambda e: self._layout_preview_canvas(e.width)
+        )
 
         # 4-Tab Notebook
         nb = ttk.Notebook(self.root)
@@ -246,6 +320,8 @@ class ControlPanelWindow:
         ).pack(anchor="w", padx=12, pady=(8, 4))
         lgrid = tk.Frame(live_modes, bg=_CARD)
         lgrid.pack(fill="x", padx=10, pady=(0, 8))
+        for col in range(4):
+            lgrid.columnconfigure(col, weight=1)
         for idx, (label, mode_id) in enumerate(_LIVE_MODES):
             btn = tk.Button(
                 lgrid,
@@ -268,6 +344,8 @@ class ControlPanelWindow:
         ).pack(anchor="w", padx=12, pady=(2, 2))
         crow = tk.Frame(live_modes, bg=_CARD)
         crow.pack(fill="x", padx=10, pady=(0, 8))
+        for col in range(4):
+            crow.columnconfigure(col, weight=1)
         for idx, (combo_key, spec) in enumerate(SMART_COMBOS.items()):
             tk.Button(
                 crow,
@@ -397,6 +475,8 @@ class ControlPanelWindow:
         ).pack(anchor="w", padx=12, pady=(8, 4))
         agrid = tk.Frame(anim_card, bg=_CARD)
         agrid.pack(fill="x", padx=10, pady=(0, 8))
+        for col in range(4):
+            agrid.columnconfigure(col, weight=1)
         for idx, (label, mode_id) in enumerate(_ANIM_MODES):
             btn = tk.Button(
                 agrid,
@@ -450,6 +530,8 @@ class ControlPanelWindow:
         ).pack(anchor="w", padx=12, pady=(8, 4))
         pgrid = tk.Frame(preset_card, bg=_CARD)
         pgrid.pack(fill="x", padx=10, pady=(0, 8))
+        for col in range(4):
+            pgrid.columnconfigure(col, weight=1)
         for idx, name in enumerate(COLOR_PRESETS):
             tk.Button(
                 pgrid,
@@ -482,45 +564,38 @@ class ControlPanelWindow:
             self._static_buttons.append(btn)
 
         # --- TAB 3: Keyboard Studio ---
-        kbd_card = self._make_card(tab_kbd)
+        kbd_card = self._make_card(tab_kbd, expand=True)
         tk.Label(
             kbd_card,
             text="Interactive Full-Keyboard Studio (Click Any Key)",
             bg=_CARD,
             fg=_TEXT,
-            font=("Segoe UI", 9, "bold"),
-        ).pack(anchor="w", padx=12, pady=(8, 2))
+            font=("Segoe UI", 11, "bold"),
+        ).pack(anchor="w", padx=14, pady=(10, 2))
         tk.Label(
             kbd_card,
-            text="4-Zone Hardware (LOQ / Legion ITE 8295): keys in the same zone share 1 LED. Paint any key/zone or test Key Shockwave!",
+            text="4-Zone Hardware (LOQ / Legion ITE 8295): keys in the same zone share 1 LED. Click any key for Wave, or pick a swatch below to Paint!",
             bg=_CARD,
             fg=_MUTED,
-            font=("Segoe UI", 8),
-            wraplength=475,
+            font=("Segoe UI", 9),
             justify="left",
-        ).pack(anchor="w", padx=12, pady=(0, 6))
+        ).pack(anchor="w", padx=14, pady=(0, 6))
 
         self._kbd_canvas = tk.Canvas(
-            kbd_card, width=482, height=166, bg="#0b0e14", highlightthickness=0
+            kbd_card, width=880, height=310, bg="#080b11", highlightthickness=0
         )
-        self._kbd_canvas.pack(padx=10, pady=(0, 8))
-        unit_px = 26.2
-        key_h = 22
-        gap = 3
-        for r_idx, row in enumerate(_KEYBOARD_ROWS):
-            x_cur = 6.0
-            y0 = 6 + r_idx * (key_h + 4)
-            for label, width_u, z_idx in row:
-                kw = width_u * unit_px - gap
+        self._kbd_canvas.pack(fill="both", expand=True, padx=14, pady=(0, 10))
+        for row in _KEYBOARD_ROWS:
+            for label, _width_u, z_idx in row:
                 rect = self._kbd_canvas.create_rectangle(
-                    x_cur, y0, x_cur + kw, y0 + key_h, fill="#1f2937", outline="#2d3748", width=1
+                    0, 0, 20, 20, fill="#1f2937", outline="#334155", width=1
                 )
                 txt = self._kbd_canvas.create_text(
-                    x_cur + kw / 2.0,
-                    y0 + key_h / 2.0,
+                    10,
+                    10,
                     text=label,
-                    fill="#e6edf3",
-                    font=("Segoe UI", 7, "bold"),
+                    fill="#f1f5f9",
+                    font=("Segoe UI", 9, "bold"),
                 )
                 self._kbd_canvas.tag_bind(
                     rect, "<Button-1>", lambda _e, z=z_idx: self._on_kbd_key_click(z)
@@ -529,11 +604,14 @@ class ControlPanelWindow:
                     txt, "<Button-1>", lambda _e, z=z_idx: self._on_kbd_key_click(z)
                 )
                 self._kbd_keys.append((rect, txt, z_idx))
-                x_cur += width_u * unit_px
+        self._layout_keyboard_canvas(880, 310)
+        self._kbd_canvas.bind(
+            "<Configure>", lambda e: self._layout_keyboard_canvas(e.width, e.height)
+        )
 
         swatch_card = self._make_card(tab_kbd)
         shdr = tk.Frame(swatch_card, bg=_CARD)
-        shdr.pack(fill="x", padx=12, pady=(8, 4))
+        shdr.pack(fill="x", padx=14, pady=(8, 4))
         tk.Label(
             shdr,
             text="1-Click Color Brush (Click a swatch, then click any key above)",
@@ -547,7 +625,9 @@ class ControlPanelWindow:
         self._brush_preview.pack(side="right")
 
         sw_grid = tk.Frame(swatch_card, bg=_CARD)
-        sw_grid.pack(fill="x", padx=10, pady=(0, 6))
+        sw_grid.pack(fill="x", padx=12, pady=(0, 6))
+        for col_idx in range(6):
+            sw_grid.columnconfigure(col_idx, weight=1)
         for idx, (cname, col) in enumerate(_SWATCH_COLORS):
             luma = 0.299 * col.r + 0.587 * col.g + 0.114 * col.b
             tk.Button(
