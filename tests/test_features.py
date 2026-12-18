@@ -678,6 +678,20 @@ class TestNewFeatures(unittest.TestCase):
         self.assertEqual(z_off, (RGBColor(0, 0, 0),) * 4)
         self.assertEqual(parse_feature_report(tx.sent_reports[-1]).effect, EffectMode.OFF)
 
+        # Smart Switch must respect explicit Turn Lights Off even if audio plays
+        audio = FakeAudioMeter([0.5, 0.5])
+        engine_ss = ScreenRgbEngine(
+            _NoCapture(),
+            DryRunTransport(),
+            SamplerConfig(mode="off"),
+            SyncConfig(fps=10.0, smart_switch=True),
+            audio_meter=audio,
+            key_reader=FakeKeyActivityReader([(False, False, False, False)]),
+            app_reader=FakeForegroundAppReader("explorer.exe"),
+        )
+        engine_ss.step(now=engine_ss._start_time + 1.0)
+        self.assertEqual(engine_ss.get_snapshot().mode, "off")
+
 
 if __name__ == "__main__":
     unittest.main()

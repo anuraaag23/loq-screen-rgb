@@ -283,15 +283,19 @@ class TestColorMath(unittest.TestCase):
             kw_mid, waves = generate_key_wave((False, False, False, False), waves, 1.4, dt=0.033)
         self.assertGreater(kw_mid[3].r + kw_mid[3].g + kw_mid[3].b, 60)
 
-        # Wave on Click: OFF at rest, smooth ripple starting at pressed zone and spreading across all 4 zones
-        cw_idle, _ = generate_click_wave((False, False, False, False), [], 1.0, dt=0.033)
+        # Wave on Click: OFF at rest, velvet raised-cosine rise (no shock), smooth ripple across all 4 zones
+        cw_idle, _ = generate_click_wave((False, False, False, False), [], 1.0, dt=0.025)
         self.assertEqual(cw_idle, (RGBColor(0, 0, 0),) * 4)
-        cw0, cwaves = generate_click_wave((True, False, False, False), [], 1.0, dt=0.033)
+        cw0, cwaves = generate_click_wave((True, False, False, False), [], 1.0, dt=0.025)
         self.assertEqual(cw0, (RGBColor(0, 0, 0),) * 4)
-        cw_near, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.06, dt=0.033)
-        self.assertGreater(cw_near[0].r + cw_near[0].g + cw_near[0].b, 90)
-        for _ in range(22):
-            cw_far, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.75, dt=0.033)
+        cw_early, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.025, dt=0.025)
+        self.assertLess(max(cw_early[0].r, cw_early[0].g, cw_early[0].b), 40)  # gentle rise, zero shock
+        for _ in range(5):
+            cw_peak, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.15, dt=0.025)
+        self.assertGreater(cw_peak[0].r + cw_peak[0].g + cw_peak[0].b, 150)
+        self.assertGreater(cw_peak[1].r + cw_peak[1].g + cw_peak[1].b, 60)
+        for _ in range(28):
+            cw_far, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.85, dt=0.025)
         self.assertGreater(cw_far[3].r + cw_far[3].g + cw_far[3].b, 60)
 
     def test_battery_gauge_and_animated_effects(self) -> None:

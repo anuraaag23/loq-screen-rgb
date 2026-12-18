@@ -186,6 +186,7 @@ class ControlPanelWindow:
         self._last_ui_sig: object = None
         self._brush_color = RGBColor(0, 220, 255)
         self._shockwave_on_click_var = tk.BooleanVar(value=True)
+        self._kbd_action_var = tk.StringVar(value="click-wave")
 
         self._status_var = tk.StringVar(value="Active")
         self._timer_var = tk.StringVar(value="Timer: Off")
@@ -696,7 +697,7 @@ class ControlPanelWindow:
         ).pack(side="left", padx=4)
         tk.Button(
             ktools,
-            text="Rainbow Split",
+            text="Cyberpunk Split",
             relief="flat",
             bg=_BTN_BG,
             fg=_TEXT,
@@ -706,17 +707,24 @@ class ControlPanelWindow:
             pady=3,
             command=lambda: self._apply_preset("cyberpunk"),
         ).pack(side="left", padx=4)
-        tk.Checkbutton(
-            ktools,
-            text="Wave on Click",
-            variable=self._shockwave_on_click_var,
-            bg=_CARD,
-            fg=_ACCENT,
-            selectcolor=_BG,
-            activebackground=_CARD,
-            activeforeground=_ACCENT,
-            font=("Segoe UI", 8, "bold"),
-        ).pack(side="right")
+        for act_label, act_val in (
+            ("Wave on Click", "click-wave"),
+            ("Key Shockwave", "key-wave"),
+            ("Paint Brush", "paint"),
+        ):
+            tk.Radiobutton(
+                ktools,
+                text=act_label,
+                variable=self._kbd_action_var,
+                value=act_val,
+                bg=_CARD,
+                fg=_ACCENT if act_val == "click-wave" else _TEXT,
+                selectcolor=_BG,
+                activebackground=_CARD,
+                activeforeground=_TEXT,
+                font=("Segoe UI", 8, "bold" if act_val == "click-wave" else "normal"),
+                command=self._on_kbd_action_change,
+            ).pack(side="right", padx=4)
 
         # --- TAB 4: Automation & Timer ---
         timer_card = self._make_card(tab_auto)
@@ -854,6 +862,9 @@ class ControlPanelWindow:
         self._battery_var.set(snap.battery_saver)
         self._auto_prof_var.set(snap.auto_profiles)
         self._smart_switch_var.set(snap.smart_switch)
+        self._shockwave_on_click_var.set(snap.mode == "click-wave")
+        if snap.mode in ("click-wave", "key-wave"):
+            self._kbd_action_var.set(snap.mode)
         self._startup_var.set(is_startup_enabled())
         self._refresh_button_styles()
 
@@ -884,6 +895,11 @@ class ControlPanelWindow:
 
     def _select_mode(self, mode: SamplingMode) -> None:
         self._engine.set_mode(mode)
+        self._shockwave_on_click_var.set(mode == "click-wave")
+        if mode in ("click-wave", "key-wave"):
+            self._kbd_action_var.set(mode)
+        elif mode == "static":
+            self._kbd_action_var.set("paint")
         self._refresh_button_styles()
 
     def _set_brightness(self, brightness: Brightness) -> None:
@@ -892,6 +908,8 @@ class ControlPanelWindow:
 
     def _apply_preset(self, preset_name: str) -> None:
         self._engine.apply_preset(preset_name)
+        self._shockwave_on_click_var.set(False)
+        self._kbd_action_var.set("paint")
         self._refresh_button_styles()
 
     def _apply_combo(self, combo_name: str) -> None:
@@ -947,10 +965,23 @@ class ControlPanelWindow:
     def _set_brush_color(self, color: RGBColor) -> None:
         self._brush_color = color.clamped()
         self._shockwave_on_click_var.set(False)
+        self._kbd_action_var.set("paint")
         luma = 0.299 * self._brush_color.r + 0.587 * self._brush_color.g + 0.114 * self._brush_color.b
         self._brush_preview.configure(
             bg=_rgb_hex(self._brush_color), fg="#000000" if luma > 130 else "#ffffff"
         )
+
+    def _on_kbd_action_change(self) -> None:
+        act = self._kbd_action_var.get()
+        if act == "click-wave":
+            self._shockwave_on_click_var.set(True)
+            self._engine.set_mode("click-wave")
+        elif act == "key-wave":
+            self._shockwave_on_click_var.set(False)
+            self._engine.set_mode("key-wave")
+        else:
+            self._shockwave_on_click_var.set(False)
+        self._refresh_button_styles()
 
     def _pick_brush_color(self) -> None:
         picked, _ = colorchooser.askcolor(
@@ -977,10 +1008,12 @@ class ControlPanelWindow:
             self._kbd_canvas.itemconfigure(rect_id, outline="#334155", width=1)
 
     def _on_kbd_key_click(self, zone_index: int) -> None:
+        act = self._kbd_action_var.get()
         curr_mode = self._engine.get_snapshot().mode
-        if self._shockwave_on_click_var.get() or curr_mode in ("key-wave", "click-wave"):
-            if curr_mode not in ("key-wave", "click-wave"):
-                self._engine.set_mode("click-wave")
+        if act in ("click-wave", "key-wave") or self._shockwave_on_click_var.get():
+            target: SamplingMode = "key-wave" if act == "key-wave" else "click-wave"
+            if curr_mode != target:
+                self._engine.set_mode(target)
             self._engine.trigger_key_wave(zone_index)
             self._refresh_button_styles()
             return
@@ -1021,8 +1054,10 @@ class ControlPanelWindow:
 
     def _on_wave_on_click_toggle(self) -> None:
         if self._shockwave_on_click_var.get():
+            self._kbd_action_var.set("click-wave")
             self._engine.set_mode("click-wave")
         elif self._engine.get_snapshot().mode in ("click-wave", "key-wave"):
+            self._kbd_action_var.set("paint")
             self._engine.set_mode("typing")
         self._refresh_button_styles()
 
@@ -1048,6 +1083,9 @@ class ControlPanelWindow:
         self._night_var.set(snap.night_mode)
         self._auto_prof_var.set(snap.auto_profiles)
         self._smart_switch_var.set(snap.smart_switch)
+        self._shockwave_on_click_var.set(snap.mode == "click-wave")
+        if snap.mode in ("click-wave", "key-wave"):
+            self._kbd_action_var.set(snap.mode)
 
         if snap.timer_remaining_sec > 0:
             mm, ss = divmod(snap.timer_remaining_sec, 60)

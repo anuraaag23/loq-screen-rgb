@@ -632,11 +632,11 @@ def generate_click_wave(
     waves: list[tuple[int, float]],
     elapsed_seconds: float,
     *,
-    dt: float = 0.033,
+    dt: float = 0.025,
 ) -> tuple[ZoneColors, list[tuple[int, float]]]:
-    """Premium Chroma Ripple: starts smoothly at clicked zone and expands vividly across whole keyboard."""
-    step_dt = max(0.01, min(0.12, float(dt)))
-    duration = 1.25
+    """Velvet-smooth Chroma Ripple: raised-cosine soft attack + wide liquid wave across all 4 zones."""
+    step_dt = max(0.01, min(0.10, float(dt)))
+    duration = 1.45
     next_waves: list[tuple[int, float]] = [
         (origin, age + step_dt) for origin, age in waves if age + step_dt <= duration
     ]
@@ -656,30 +656,31 @@ def generate_click_wave(
         total_energy = 0.0
         weighted_hue = 0.0
         for origin, age in next_waves:
-            # Smooth 65ms ease-out bloom at clicked zone, full-brightness travel across Z1..Z4, then cosine fade-out
-            u = min(1.0, age / 0.065)
-            attack = 1.0 - (1.0 - u) * (1.0 - u)
-            if age <= 0.72:
+            # 150ms raised-cosine rise -> zero harsh shock on press/click
+            u = min(1.0, age / 0.15)
+            attack = 0.5 * (1.0 - math.cos(math.pi * u))
+            if age <= 0.78:
                 fade = 1.0
             else:
-                tail = min(1.0, (age - 0.72) / (duration - 0.72))
+                tail = min(1.0, (age - 0.78) / (duration - 0.78))
                 fade = 0.5 * (1.0 + math.cos(math.pi * tail))
-            front = age * 4.4
+            front = age * 3.1
             dist = abs(z - origin)
-            sigma = 0.85 + age * 0.60
+            # Wide liquid envelope so all neighboring zones flow together seamlessly
+            sigma = 1.25 + age * 0.55
             energy = math.exp(-((dist - front) ** 2) / sigma) * attack * fade
-            if energy > 0.005:
-                hue_i = (base_hue + 0.50 + dist * 0.14 - age * 0.18) % 1.0
+            if energy > 0.004:
+                hue_i = (base_hue + 0.50 + dist * 0.15 - age * 0.16) % 1.0
                 weighted_hue += hue_i * energy
                 total_energy += energy
 
         val = min(1.0, total_energy)
-        pwm = _led_gamma(val, 1.45)
-        if pwm < 0.012:
+        pwm = _led_gamma(val, 1.55)
+        if pwm < 0.01:
             zones.append(RGBColor(0, 0, 0))
         else:
             hue = (weighted_hue / max(1e-6, total_energy)) % 1.0
-            rf, gf, bf = colorsys.hsv_to_rgb(hue, 0.90, pwm)
+            rf, gf, bf = colorsys.hsv_to_rgb(hue, 0.88, pwm)
             zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
     return (zones[0], zones[1], zones[2], zones[3]), next_waves
 

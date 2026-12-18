@@ -145,6 +145,28 @@ def is_startup_enabled(*, subkey: str = _RUN_KEY, value_name: str = _RUN_VALUE_N
         return False
 
 
+def repair_startup_entry(*, subkey: str = _RUN_KEY, value_name: str = _RUN_VALUE_NAME) -> None:
+    """If startup Run points to a missing pythonw.exe, update it to the active interpreter."""
+    if os.name != "nt":
+        return
+    import shlex
+    import winreg
+
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, subkey, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE
+        ) as key:
+            val, _ = winreg.QueryValueEx(key, value_name)
+            if not isinstance(val, str) or not val.strip():
+                return
+            exe = shlex.split(val, posix=False)[0].strip('"')
+            if Path(exe).exists():
+                return
+            winreg.SetValueEx(key, value_name, 0, winreg.REG_SZ, build_startup_command())
+    except OSError:
+        pass
+
+
 def set_startup_enabled(
     enabled: bool,
     *,

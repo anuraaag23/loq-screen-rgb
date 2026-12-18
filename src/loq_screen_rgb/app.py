@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+from ctypes import wintypes
 import os
 import sys
 import threading
@@ -53,6 +54,7 @@ from .config import (
     default_config_path,
     is_startup_enabled,
     load_config,
+    repair_startup_entry,
     save_config,
     set_startup_enabled,
 )
@@ -348,7 +350,9 @@ class ScreenRgbEngine:
             return 10.0
         if mode in _HARDWARE_EFFECT_MAP or mode in ("battery", "circadian"):
             return 4.0
-        if mode in ("typing", "key-wave", "click-wave", "combo", "typewriter"):
+        if mode in ("key-wave", "click-wave"):
+            return max(self.sync_config.fps, 40.0)
+        if mode in ("typing", "combo", "typewriter"):
             return max(self.sync_config.fps, 30.0)
         if mode in ANIMATED_EFFECT_MODES and mode != "police":
             return max(self.sync_config.fps, 25.0)
@@ -425,6 +429,8 @@ class ScreenRgbEngine:
                 self._smart_override_active = False
                 if self.sampler_config.mode != self._base_mode:
                     self._apply_mode_locked(self._base_mode)
+            return
+        if self._base_mode == "off":
             return
         if now - self._last_smart_check < 0.4 and self._last_smart_check >= 0.0:
             return
@@ -584,10 +590,11 @@ class ScreenRgbEngine:
         """Spawn an outward shockwave or smooth click-wave from ``zone_index`` (0..3)."""
         idx = max(0, min(3, int(zone_index)))
         with self._lock:
+            self._last_typing_time = time.monotonic()
             if self.sampler_config.mode == "click-wave":
                 self._click_waves.append((idx, 0.0))
-                if len(self._click_waves) > 4:
-                    self._click_waves = self._click_waves[-4:]
+                if len(self._click_waves) > 6:
+                    self._click_waves = self._click_waves[-6:]
             else:
                 self._key_waves.append((idx, 0.0))
                 if len(self._key_waves) > 6:
@@ -1006,11 +1013,20 @@ class ScreenRgbEngine:
             c.r == 0 and c.g == 0 and c.b == 0 for c in self._last_sent
         )
         use_off_report = all_off and sampler_cfg.mode in ("off", "music")
+        smooth_fade_mode = sampler_cfg.mode in ANIMATED_EFFECT_MODES or sampler_cfg.mode in (
+            "typing",
+            "key-wave",
+            "click-wave",
+            "combo",
+            "typewriter",
+            "music",
+        )
+        eff_delta = min(delta_threshold, 1) if smooth_fade_mode else delta_threshold
         should_send = (
             force
             or self._last_sent is None
             or (all_off and not prev_all_off)
-            or max_zone_delta(smoothed, self._last_sent) >= delta_threshold
+            or max_zone_delta(smoothed, self._last_sent) >= eff_delta
         )
         if should_send:
             report = (
@@ -1269,6 +1285,55 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _terminate_previous_tray_instances() -> None:
+    """Close any older background LOQ Keyboard RGB tray/GUI process so HID writes never collide."""
+    if os.name != "nt":
+        return
+    try:
+        u32 = ctypes.WinDLL("user32", use_last_error=True)
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        u32.FindWindowExW.restype = wintypes.HWND
+        u32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+        u32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        u32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        u32.PostMessageW.restype = wintypes.BOOL
+        u32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.WaitForSingleObject.restype = wintypes.DWORD
+        k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k32.TerminateProcess.restype = wintypes.BOOL
+        k32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        k32.CloseHandle.restype = wintypes.BOOL
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    except (OSError, AttributeError):
+        return
+
+    my_pid = os.getpid()
+    pids: set[int] = set()
+    hwnd = None
+    for _ in range(16):
+        hwnd = u32.FindWindowExW(None, hwnd, "LoqScreenRgbTrayWindow", None)
+        if not hwnd:
+            break
+        pid = wintypes.DWORD(0)
+        u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value and pid.value != my_pid:
+            pids.add(int(pid.value))
+            u32.PostMessageW(hwnd, 0x0111, 1099, 0)  # _WM_COMMAND _ID_EXIT
+
+    for pid_val in pids:
+        # SYNCHRONIZE (0x00100000) | PROCESS_TERMINATE (0x0001)
+        hproc = k32.OpenProcess(0x00100001, False, pid_val)
+        if not hproc:
+            continue
+        try:
+            if k32.WaitForSingleObject(hproc, 400) != 0:
+                k32.TerminateProcess(hproc, 0)
+        finally:
+            k32.CloseHandle(hproc)
+
+
 def _send_one_shot_static(
     transport: KeyboardTransport,
     zones: ZoneColors,
@@ -1338,8 +1403,13 @@ def main(
         return 0
 
     if transport is None:
+        if (args.gui or args.tray) and not args.dry_run:
+            _terminate_previous_tray_instances()
+            repair_startup_entry()
         transport = (
-            DryRunTransport() if args.dry_run else WindowsHidTransport(vid=args.vid, pid=args.pid)
+            DryRunTransport()
+            if args.dry_run
+            else WindowsHidTransport(vid=args.vid, pid=None if args.pid == DEFAULT_PID else args.pid)
         )
 
     if args.off:
