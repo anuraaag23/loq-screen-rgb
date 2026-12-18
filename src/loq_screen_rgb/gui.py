@@ -172,7 +172,7 @@ class ControlPanelWindow:
         self._static_buttons: list[tk.Button] = []
         self._kbd_keys: list[tuple[int, int, int]] = []
         self._brush_color = RGBColor(0, 220, 255)
-        self._shockwave_on_click_var = tk.BooleanVar(value=False)
+        self._shockwave_on_click_var = tk.BooleanVar(value=True)
 
         self._status_var = tk.StringVar(value="Active")
         self._timer_var = tk.StringVar(value="Timer: Off")
@@ -603,14 +603,14 @@ class ControlPanelWindow:
         ).pack(side="left", padx=4)
         tk.Checkbutton(
             ktools,
-            text="Shockwave on Click",
+            text="Wave on Click",
             variable=self._shockwave_on_click_var,
             bg=_CARD,
-            fg=_TEXT,
+            fg=_ACCENT,
             selectcolor=_BG,
             activebackground=_CARD,
-            activeforeground=_TEXT,
-            font=("Segoe UI", 8),
+            activeforeground=_ACCENT,
+            font=("Segoe UI", 8, "bold"),
         ).pack(side="right")
 
         # --- TAB 4: Automation & Timer ---
@@ -841,6 +841,7 @@ class ControlPanelWindow:
 
     def _set_brush_color(self, color: RGBColor) -> None:
         self._brush_color = color.clamped()
+        self._shockwave_on_click_var.set(False)
         luma = 0.299 * self._brush_color.r + 0.587 * self._brush_color.g + 0.114 * self._brush_color.b
         self._brush_preview.configure(
             bg=_rgb_hex(self._brush_color), fg="#000000" if luma > 130 else "#ffffff"
@@ -947,7 +948,7 @@ class ControlPanelWindow:
             self._kbd_canvas.itemconfigure(txt, fill="#0b1117" if luma > 135 else "#e6edf3")
 
         self._refresh_button_styles()
-        self.root.after(120, self._schedule_refresh)
+        self.root.after(50, self._schedule_refresh)
 
     def _handle_close(self) -> None:
         if self._hide_on_close:
