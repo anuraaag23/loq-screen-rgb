@@ -622,47 +622,44 @@ def generate_click_wave(
     waves: list[tuple[int, float]],
     elapsed_seconds: float,
     *,
-    dt: float = 0.05,
+    dt: float = 0.04,
 ) -> tuple[ZoneColors, list[tuple[int, float]]]:
-    """Soft-attack rainbow wave on click/press: OFF at rest, glides smoothly across all 4 zones."""
-    step_dt = max(0.01, min(0.15, float(dt)))
-    duration = 1.35
+    """Clean, flicker-free click wave: starts at pressed zone and glides smoothly across all zones."""
+    step_dt = max(0.01, min(0.12, float(dt)))
+    duration = 1.40
     next_waves: list[tuple[int, float]] = [
         (origin, age + step_dt) for origin, age in waves if age + step_dt <= duration
     ]
-    if any(hits):
-        origin = next((z for z in range(ZONE_COUNT) if hits[z]), 0)
-        next_waves.append((origin, 0.0))
-    if len(next_waves) > 4:
-        next_waves = next_waves[-4:]
+    for z in range(ZONE_COUNT):
+        if hits[z]:
+            next_waves.append((z, 0.0))
+    if len(next_waves) > 6:
+        next_waves = next_waves[-6:]
 
     if not next_waves:
         off = RGBColor(0, 0, 0)
         return (off, off, off, off), next_waves
 
-    base_hue = (elapsed_seconds / 12.0) % 1.0
+    base_hue = (elapsed_seconds / 14.0) % 1.0
     zones: list[RGBColor] = []
     for z in range(ZONE_COUNT):
-        best_val = 0.0
-        best_hue = base_hue
+        total_val = 0.0
         for origin, age in next_waves:
-            # Smooth 180ms ramp-in so there is no sudden shock on keypress
-            attack = min(1.0, age / 0.18)
-            fade_out = max(0.0, 1.0 - max(0.0, (age - 0.85) / (duration - 0.85)))
-            progress = age / duration
-            # Sweep smoothly from pressed side across the whole keyboard
-            if origin >= 2:
-                pos = 3.4 - progress * 4.2
-            else:
-                pos = -0.4 + progress * 4.2
-            val = math.exp(-((z - pos) ** 2) / 1.15) * attack * fade_out
-            if val > best_val:
-                best_val = val
-                best_hue = (base_hue + z * 0.18 + progress * 0.45) % 1.0
-        if best_val < 0.04:
+            # Smooth sine rise at origin (no abrupt pop), widening as wave travels outward
+            attack = math.sin(min(1.0, age / 0.16) * (math.pi * 0.5))
+            fade = max(0.0, 1.0 - (age / duration)) ** 1.4
+            front = age * 3.0
+            dist = abs(z - origin)
+            sigma = 0.70 + age * 0.90
+            wave_shape = math.exp(-((dist - front) ** 2) / sigma)
+            total_val += wave_shape * attack * fade
+
+        val = min(1.0, total_val)
+        if val < 0.02:
             zones.append(RGBColor(0, 0, 0))
         else:
-            rf, gf, bf = colorsys.hsv_to_rgb(best_hue, 0.90, min(1.0, best_val))
+            hue = (base_hue + 0.52 + z * 0.10) % 1.0
+            rf, gf, bf = colorsys.hsv_to_rgb(hue, 0.88, val)
             zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
     return (zones[0], zones[1], zones[2], zones[3]), next_waves
 

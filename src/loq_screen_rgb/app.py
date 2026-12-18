@@ -346,7 +346,9 @@ class ScreenRgbEngine:
             return 10.0
         if mode in _HARDWARE_EFFECT_MAP or mode in ("battery", "circadian"):
             return 4.0
-        if mode in ("typing", "key-wave", "click-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
+        if mode == "click-wave":
+            return max(self.sync_config.fps, 25.0)
+        if mode in ("typing", "key-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
             return max(self.sync_config.fps, 20.0)
         if mode == "cpu":
             return min(self.sync_config.fps, 6.0)
@@ -750,7 +752,9 @@ class ScreenRgbEngine:
             alpha = min(sampler_cfg.smoothing, 0.25) if mode == "ambient-drift" else 1.0
             return generate_animated_effect(mode, now_val - self._start_time), alpha
 
-        if mode in ("typing", "key-wave", "click-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
+        if mode == "click-wave":
+            return max(self.sync_config.fps, 25.0)
+        if mode in ("typing", "key-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
             self._capture_blocked_logged = False
             if self._key_reader is None:
                 self._key_reader = WindowsKeyActivityReader()
@@ -826,7 +830,7 @@ class ScreenRgbEngine:
                     zones = (z_list[0], z_list[1], z_list[2], z_list[3])
             else:
                 self._key_flash_color = None
-            return zones, 1.0
+            return zones, (0.45 if mode == "click-wave" else 1.0)
 
         if mode == "circadian":
             self._capture_blocked_logged = False
@@ -866,7 +870,7 @@ class ScreenRgbEngine:
                 agc_peak=self._music_agc,
                 avg_level=self._music_avg,
             )
-            return zones, 1.0
+            return zones, (0.45 if mode == "click-wave" else 1.0)
 
         if mode == "cpu":
             self._capture_blocked_logged = False

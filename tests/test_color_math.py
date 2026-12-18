@@ -283,14 +283,16 @@ class TestColorMath(unittest.TestCase):
             kw_mid, waves = generate_key_wave((False, False, False, False), waves, 1.4, dt=0.05)
         self.assertGreater(kw_mid[3].r + kw_mid[3].g + kw_mid[3].b, 80)
 
-        # Wave on Click: OFF at rest, soft ramp-in (no shock), sweeps across all 4 zones
-        cw_idle, _ = generate_click_wave((False, False, False, False), [], 1.0, dt=0.05)
+        # Wave on Click: OFF at rest, soft start at origin, smooth outward spread without flicker
+        cw_idle, _ = generate_click_wave((False, False, False, False), [], 1.0, dt=0.04)
         self.assertEqual(cw_idle, (RGBColor(0, 0, 0),) * 4)
-        cw0, cwaves = generate_click_wave((True, False, False, False), [], 1.0, dt=0.05)
-        self.assertEqual(cw0, (RGBColor(0, 0, 0),) * 4)  # soft 0ms attack -> zero shock
-        for _ in range(18):
-            cw_mid, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.8, dt=0.05)
-        self.assertGreater(cw_mid[3].r + cw_mid[3].g + cw_mid[3].b, 80)
+        cw0, cwaves = generate_click_wave((True, False, False, False), [], 1.0, dt=0.04)
+        self.assertEqual(cw0, (RGBColor(0, 0, 0),) * 4)
+        cw_near, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.08, dt=0.04)
+        self.assertGreater(cw_near[0].r + cw_near[0].g + cw_near[0].b, 80)
+        for _ in range(20):
+            cw_far, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.88, dt=0.04)
+        self.assertGreater(cw_far[3].r + cw_far[3].g + cw_far[3].b, 60)
 
     def test_battery_gauge_and_animated_effects(self) -> None:
         low_bat = generate_battery_gauge(15, False, 0.4)
