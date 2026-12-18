@@ -619,31 +619,52 @@ def generate_key_wave(
 
 def generate_click_wave(
     hits: tuple[bool, bool, bool, bool],
-    wave_phase: float,
-    boost: float,
+    waves: list[tuple[int, float]],
     elapsed_seconds: float,
     *,
     dt: float = 0.05,
-) -> tuple[ZoneColors, float, float]:
-    """Smooth gliding rainbow wave on click/press: no harsh shock, glides across all 4 zones."""
+) -> tuple[ZoneColors, list[tuple[int, float]]]:
+    """Soft-attack rainbow wave on click/press: OFF at rest, glides smoothly across all 4 zones."""
     step_dt = max(0.01, min(0.15, float(dt)))
-    any_hit = any(hits)
-    new_boost = min(1.0, boost * 0.90 + (0.45 if any_hit else 0.0))
-    if new_boost < 0.02:
-        new_boost = 0.0
+    duration = 1.35
+    next_waves: list[tuple[int, float]] = [
+        (origin, age + step_dt) for origin, age in waves if age + step_dt <= duration
+    ]
+    if any(hits):
+        origin = next((z for z in range(ZONE_COUNT) if hits[z]), 0)
+        next_waves.append((origin, 0.0))
+    if len(next_waves) > 4:
+        next_waves = next_waves[-4:]
 
-    # Gentle drift at rest; glides faster across the keyboard when keys are clicked/typed
-    speed = 0.25 + new_boost * 2.6
-    new_phase = (wave_phase + step_dt * speed) % 1000.0
+    if not next_waves:
+        off = RGBColor(0, 0, 0)
+        return (off, off, off, off), next_waves
 
+    base_hue = (elapsed_seconds / 12.0) % 1.0
     zones: list[RGBColor] = []
     for z in range(ZONE_COUNT):
-        hue = (new_phase * 0.35 + z * 0.18 + elapsed_seconds * 0.03) % 1.0
-        crest = 0.5 + 0.5 * math.sin(new_phase * 3.8 - z * 1.05)
-        val = 0.22 + 0.20 * crest + new_boost * (0.25 + 0.33 * crest)
-        rf, gf, bf = colorsys.hsv_to_rgb(hue, 0.90, min(1.0, val))
-        zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
-    return (zones[0], zones[1], zones[2], zones[3]), new_phase, new_boost
+        best_val = 0.0
+        best_hue = base_hue
+        for origin, age in next_waves:
+            # Smooth 180ms ramp-in so there is no sudden shock on keypress
+            attack = min(1.0, age / 0.18)
+            fade_out = max(0.0, 1.0 - max(0.0, (age - 0.85) / (duration - 0.85)))
+            progress = age / duration
+            # Sweep smoothly from pressed side across the whole keyboard
+            if origin >= 2:
+                pos = 3.4 - progress * 4.2
+            else:
+                pos = -0.4 + progress * 4.2
+            val = math.exp(-((z - pos) ** 2) / 1.15) * attack * fade_out
+            if val > best_val:
+                best_val = val
+                best_hue = (base_hue + z * 0.18 + progress * 0.45) % 1.0
+        if best_val < 0.04:
+            zones.append(RGBColor(0, 0, 0))
+        else:
+            rf, gf, bf = colorsys.hsv_to_rgb(best_hue, 0.90, min(1.0, best_val))
+            zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
+    return (zones[0], zones[1], zones[2], zones[3]), next_waves
 
 
 def generate_combo_typing(
