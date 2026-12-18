@@ -42,7 +42,7 @@ Open-source (MIT), zero-dependency Python lighting studio for **Lenovo LOQ**, **
   - **12 Quick Presets:** `cyberpunk`, `sunset`, `ocean`, `emerald`, `crimson`, `ice`, `aurora`, `synthwave`, `forest`, `gold`, `lavender`, `neon-lime`
   - **8 Smart Combos (`--combo` & GUI):** `movie-night`, `focus-coding`, `speed-typing`, `fps-gaming`, `party-audio`, `late-night`, `zen-break`, `cyber-show`
 - **4-Tab Dark-Mode Control Panel (`--gui`) + Categorized System Tray (`--tray`):**
-  - **Keyboard Studio Tab:** Interactive full QWERTY + Arrow + Numpad visual keyboard with 1-click color swatches, custom color picker, **Wave Speed** slider (`0.4x–2.5x`), **Shift Color on Typing** toggle, and click-to-wave testing
+  - **Keyboard Studio Tab:** Interactive full 100-key Lenovo LOQ QWERTY + Inverted-T Arrow + Numpad deck with live Zone Header Strips (`Z1–Z4` hex readout), 1-click & drag-to-paint swatches, Recent custom colors, **Eyedropper**, right-click Zone Off/Color Picker, **Gradient Z1→Z4 Builder**, **Flip Zones**, **Random Neon**, all **12 Studio Presets**, **Wave Speed** slider (`0.4x–2.5x`), **Shift Color on Typing** toggle, and **`Test ▶`** live ripple preview
   - **Smart Switch (`--smart-switch`, GUI & Tray):** Automatically detects **Movies**, **Background Music / System Audio**, **Typing**, and **Gaming**, and smoothly returns to your base mode when idle
   - **Pomodoro Focus Timer**, **Auto App Profiles**, **Night Comfort Mode**, **Auto Battery Saver**, **Idle Auto-Off**, **Global Hotkeys** (`Ctrl+Alt+F11` Next Mode, `Ctrl+Alt+F12` Pause), **Start with Windows**, and `--flash COLOR` alerts
 

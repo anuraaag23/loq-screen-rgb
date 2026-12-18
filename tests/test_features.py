@@ -23,7 +23,13 @@ from loq_screen_rgb.color_math import (
     generate_music_reactive,
 )
 from loq_screen_rgb.config import AppConfig, build_startup_command, load_config, save_config
-from loq_screen_rgb.gui import _MODE_BUTTONS, ControlPanelWindow
+from loq_screen_rgb.gui import (
+    _KEYBOARD_SPECS,
+    _MODE_BUTTONS,
+    _ROW_Y_OFFSETS,
+    ControlPanelWindow,
+    _interpolate_gradient,
+)
 from loq_screen_rgb.hid_device import DryRunTransport
 from loq_screen_rgb.power import FakePowerMonitor
 from loq_screen_rgb.protocol import Brightness, EffectMode, RGBColor, parse_feature_report
@@ -763,6 +769,97 @@ class TestNewFeatures(unittest.TestCase):
             app_reader=FakeForegroundAppReader("explorer.exe"),
         )
         self.assertEqual(rc, 0)
+
+    def test_keyboard_studio_layout_painting_eyedropper_gradient_and_ripples(self) -> None:
+        # 1. Verify full LOQ layout integrity: >= 95 keys, all 4 zones, zero overlaps, no fake Z1..Z4 keys
+        self.assertEqual({k.zone for k in _KEYBOARD_SPECS}, {0, 1, 2, 3})
+        self.assertGreaterEqual(len(_KEYBOARD_SPECS), 95)
+        self.assertNotIn("Z1", {k.label for k in _KEYBOARD_SPECS})
+        rects = [
+            (k.x, _ROW_Y_OFFSETS[k.row], k.x + k.w, _ROW_Y_OFFSETS[k.row] + k.h, k.label)
+            for k in _KEYBOARD_SPECS
+        ]
+        for i, a in enumerate(rects):
+            for b in rects[i + 1 :]:
+                separated = a[2] <= b[0] + 1e-6 or b[2] <= a[0] + 1e-6 or a[3] <= b[1] + 1e-6 or b[3] <= a[1] + 1e-6
+                self.assertTrue(separated, f"Keycaps overlap: {a} vs {b}")
+
+        # 2. Gradient interpolation math across 4 zones
+        grad = _interpolate_gradient(RGBColor(255, 0, 0), RGBColor(0, 0, 255))
+        self.assertEqual(grad[0], RGBColor(255, 0, 0))
+        self.assertEqual(grad[3], RGBColor(0, 0, 255))
+        self.assertGreater(grad[1].r, grad[2].r)
+
+        # 3. Interactive Studio workflow in real ControlPanelWindow
+        engine = ScreenRgbEngine(
+            _NoCapture(),
+            DryRunTransport(),
+            SamplerConfig(mode="click-wave"),
+            SyncConfig(fps=20.0),
+            key_reader=FakeKeyActivityReader([(False, False, False, False)]),
+        )
+        panel = ControlPanelWindow(engine, hide_on_close=False)
+        try:
+            panel.root.withdraw()
+            panel.root.update()
+            panel._layout_keyboard_canvas(1000, 360)
+
+            # Switch to Paint Brush, verify refresh doesn't hijack it back to click-wave
+            panel._set_kbd_action("paint")
+            self.assertEqual(engine.get_snapshot().mode, "static")
+            panel._schedule_refresh()
+            self.assertEqual(panel._kbd_action_var.get(), "paint")
+
+            # Click Key in Zone 0 & drag onto Zone 1
+            paint_color = RGBColor(255, 60, 120)
+            panel._set_brush_color(paint_color)
+            k0 = next(n for n in panel._kbd_nodes if n.spec.zone == 0)
+            k1 = next(n for n in panel._kbd_nodes if n.spec.zone == 1)
+            panel._on_kbd_canvas_click((k0.x0 + k0.x1) / 2.0, (k0.y0 + k0.y1) / 2.0)
+            panel._on_kbd_canvas_drag((k1.x0 + k1.x1) / 2.0, (k1.y0 + k1.y1) / 2.0)
+            panel._on_kbd_canvas_release()
+            zones = engine.get_snapshot().static_zones
+            self.assertEqual(zones[0], paint_color)
+            self.assertEqual(zones[1], paint_color)
+
+            # Right-click key in Zone 0 turns it Off; right-click again restores Brush color
+            panel._on_kbd_canvas_right_click((k0.x0 + k0.x1) / 2.0, (k0.y0 + k0.y1) / 2.0)
+            self.assertEqual(engine.get_snapshot().static_zones[0], RGBColor(0, 0, 0))
+            panel._on_kbd_canvas_right_click((k0.x0 + k0.x1) / 2.0, (k0.y0 + k0.y1) / 2.0)
+            self.assertEqual(engine.get_snapshot().static_zones[0], paint_color)
+
+            # Apply gradient and Flip Z1..Z4
+            panel._grad_start = RGBColor(0, 255, 100)
+            panel._grad_end = RGBColor(200, 40, 255)
+            panel._apply_gradient()
+            g_zones = engine.get_snapshot().static_zones
+            self.assertEqual(g_zones[0], RGBColor(0, 255, 100))
+            self.assertEqual(g_zones[3], RGBColor(200, 40, 255))
+            panel._reverse_static_zones()
+            self.assertEqual(engine.get_snapshot().static_zones, (g_zones[3], g_zones[2], g_zones[1], g_zones[0]))
+
+            # Eyedropper samples zone color into Brush and switches back to paint
+            panel._set_kbd_action("eyedropper")
+            self.assertEqual(panel._kbd_action_var.get(), "eyedropper")
+            panel._on_kbd_canvas_click((k0.x0 + k0.x1) / 2.0, (k0.y0 + k0.y1) / 2.0)
+            self.assertEqual(panel._brush_color, g_zones[3])
+            self.assertEqual(panel._kbd_action_var.get(), "paint")
+
+            # Random Neon + Preset studio selection
+            panel._randomize_studio_zones()
+            self.assertEqual(engine.get_snapshot().mode, "static")
+            panel._apply_preset("aurora")
+            self.assertEqual(engine.get_snapshot().static_zones, COLOR_PRESETS["aurora"])
+
+            # Test Wave button triggers ripple and steps animation cleanly
+            before_ripples = len(panel._kbd_ripples)
+            panel._test_studio_wave()
+            self.assertEqual(engine.get_snapshot().mode, "click-wave")
+            self.assertEqual(len(panel._kbd_ripples), before_ripples + 1)
+            panel._step_studio_ripples(1.5)
+            self.assertLessEqual(len(panel._kbd_ripples), before_ripples + 1)
+        finally:
+            panel.root.destroy()
 
 
 if __name__ == "__main__":

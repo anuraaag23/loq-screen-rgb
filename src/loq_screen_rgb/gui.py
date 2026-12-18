@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import colorsys
+import random
 import threading
+import time
 import tkinter as tk
+from dataclasses import dataclass
 from tkinter import colorchooser, ttk
 from typing import Callable, Literal
 
@@ -75,58 +79,163 @@ _SWATCH_COLORS: tuple[tuple[str, RGBColor], ...] = (
     ("Warm", RGBColor(255, 190, 120)),
     ("Off", RGBColor(0, 0, 0)),
 )
-# Full Lenovo LOQ QWERTY + Arrow + Numpad layout: (label, width_units, zone_index)
-_KEYBOARD_ROWS: tuple[tuple[tuple[str, float, int], ...], ...] = (
-    (
-        ("Esc", 1.0, 0), ("F1", 0.9, 0), ("F2", 0.9, 0), ("F3", 0.9, 0),
-        ("F4", 0.9, 1), ("F5", 0.9, 1), ("F6", 0.9, 1), ("F7", 0.9, 2),
-        ("F8", 0.9, 2), ("F9", 0.9, 2), ("F10", 0.9, 2), ("F11", 0.9, 3),
-        ("F12", 0.9, 3), ("Del", 1.0, 3), ("Num", 0.9, 3), ("/", 0.9, 3),
-        ("*", 0.9, 3), ("-", 0.9, 3),
-    ),
-    (
-        ("`", 0.9, 0), ("1", 0.9, 0), ("2", 0.9, 0), ("3", 0.9, 0),
-        ("4", 0.9, 1), ("5", 0.9, 1), ("6", 0.9, 1), ("7", 0.9, 2),
-        ("8", 0.9, 2), ("9", 0.9, 2), ("0", 0.9, 2), ("-", 0.9, 2),
-        ("=", 0.9, 3), ("Bksp", 1.7, 3), ("7", 0.9, 3), ("8", 0.9, 3),
-        ("9", 0.9, 3), ("+", 0.9, 3),
-    ),
-    (
-        ("Tab", 1.3, 0), ("Q", 0.9, 0), ("W", 0.9, 0), ("E", 0.9, 0),
-        ("R", 0.9, 1), ("T", 0.9, 1), ("Y", 0.9, 1), ("U", 0.9, 2),
-        ("I", 0.9, 2), ("O", 0.9, 2), ("P", 0.9, 2), ("[", 0.9, 3),
-        ("]", 0.9, 3), ("\\", 1.3, 3), ("4", 0.9, 3), ("5", 0.9, 3),
-        ("6", 0.9, 3), (".", 0.9, 3),
-    ),
-    (
-        ("Caps", 1.5, 0), ("A", 0.9, 0), ("S", 0.9, 0), ("D", 0.9, 0),
-        ("F", 0.9, 1), ("G", 0.9, 1), ("H", 0.9, 1), ("J", 0.9, 2),
-        ("K", 0.9, 2), ("L", 0.9, 2), (";", 0.9, 2), ("'", 0.9, 3),
-        ("Enter", 2.0, 3), ("1", 0.9, 3), ("2", 0.9, 3), ("3", 0.9, 3),
-        ("Ent", 0.9, 3),
-    ),
-    (
-        ("Shift", 1.9, 0), ("Z", 0.9, 0), ("X", 0.9, 0), ("C", 0.9, 0),
-        ("V", 0.9, 1), ("B", 0.9, 1), ("N", 0.9, 1), ("M", 0.9, 2),
-        (",", 0.9, 2), (".", 0.9, 2), ("/", 0.9, 2), ("Shift", 1.6, 3),
-        ("^", 0.9, 3), ("0", 1.8, 3), ("<", 0.9, 3), ("v", 0.9, 3),
-        (">", 0.9, 3),
-    ),
-    (
-        ("Ctrl", 1.1, 0), ("Win", 0.9, 0), ("Alt", 0.9, 0),
-        ("Space", 5.2, 1), ("Alt", 0.9, 2), ("Fn", 0.9, 2),
-        ("Ctrl", 1.1, 3), ("Z1", 1.3, 0), ("Z2", 1.3, 1),
-        ("Z3", 1.3, 2), ("Z4", 1.3, 3),
-    ),
+# Full Lenovo LOQ 15/16 QWERTY + Inverted-T Arrows + 2u-Tall Numpad layout
+@dataclass(frozen=True, slots=True)
+class _KeySpec:
+    label: str
+    x: float
+    row: int
+    w: float
+    h: float
+    zone: int
+
+
+_ROW_Y_OFFSETS: tuple[float, ...] = (0.0, 0.96, 1.96, 2.96, 3.96, 4.96)
+_KEYBOARD_TOTAL_W = 19.95
+_KEYBOARD_TOTAL_H = 5.96
+_ZONE_STRIP_BOUNDS: tuple[tuple[int, float, float], ...] = (
+    (0, 0.0, 4.75),
+    (1, 4.75, 9.25),
+    (2, 9.25, 13.65),
+    (3, 13.65, _KEYBOARD_TOTAL_W),
 )
+
+
+def _build_loq_keyboard_layout() -> tuple[_KeySpec, ...]:
+    specs: list[_KeySpec] = []
+
+    def add_row(row_idx: int, items: tuple[tuple[str, float, int], ...], *, x0: float = 0.0, h: float = 1.0) -> None:
+        x = x0
+        for label, w, z_idx in items:
+            specs.append(_KeySpec(label=label, x=x, row=row_idx, w=w, h=h, zone=z_idx))
+            x += w
+
+    np_x = 15.95
+    add_row(
+        0,
+        (
+            ("Esc", 1.0, 0), ("F1", 1.0, 0), ("F2", 1.0, 0), ("F3", 1.0, 0),
+            ("F4", 1.0, 1), ("F5", 1.0, 1), ("F6", 1.0, 1), ("F7", 1.0, 1),
+            ("F8", 1.0, 2), ("F9", 1.0, 2), ("F10", 1.0, 2), ("F11", 1.0, 2),
+            ("F12", 1.0, 3), ("PrtSc", 1.0, 3), ("Del", 1.0, 3),
+        ),
+        h=0.80,
+    )
+    add_row(0, (("Home", 1.0, 3), ("End", 1.0, 3), ("PgUp", 1.0, 3), ("PgDn", 1.0, 3)), x0=np_x, h=0.80)
+
+    add_row(
+        1,
+        (
+            ("`", 1.0, 0), ("1", 1.0, 0), ("2", 1.0, 0), ("3", 1.0, 0),
+            ("4", 1.0, 1), ("5", 1.0, 1), ("6", 1.0, 1), ("7", 1.0, 1), ("8", 1.0, 1),
+            ("9", 1.0, 2), ("0", 1.0, 2), ("-", 1.0, 2), ("=", 1.0, 2), ("Bksp", 2.0, 3),
+        ),
+    )
+    add_row(1, (("Num", 1.0, 3), ("/", 1.0, 3), ("*", 1.0, 3), ("-", 1.0, 3)), x0=np_x)
+
+    add_row(
+        2,
+        (
+            ("Tab", 1.5, 0), ("Q", 1.0, 0), ("W", 1.0, 0), ("E", 1.0, 0),
+            ("R", 1.0, 1), ("T", 1.0, 1), ("Y", 1.0, 1), ("U", 1.0, 1),
+            ("I", 1.0, 2), ("O", 1.0, 2), ("P", 1.0, 2), ("[", 1.0, 2), ("]", 1.0, 2), ("\\", 1.5, 3),
+        ),
+    )
+    add_row(2, (("7", 1.0, 3), ("8", 1.0, 3), ("9", 1.0, 3)), x0=np_x)
+    specs.append(_KeySpec(label="+", x=np_x + 3.0, row=2, w=1.0, h=2.0, zone=3))
+
+    add_row(
+        3,
+        (
+            ("Caps", 1.75, 0), ("A", 1.0, 0), ("S", 1.0, 0), ("D", 1.0, 0),
+            ("F", 1.0, 1), ("G", 1.0, 1), ("H", 1.0, 1), ("J", 1.0, 1),
+            ("K", 1.0, 2), ("L", 1.0, 2), (";", 1.0, 2), ("'", 1.0, 2), ("Enter", 2.25, 3),
+        ),
+    )
+    add_row(3, (("4", 1.0, 3), ("5", 1.0, 3), ("6", 1.0, 3)), x0=np_x)
+
+    add_row(
+        4,
+        (
+            ("Shift", 2.25, 0), ("Z", 1.0, 0), ("X", 1.0, 0), ("C", 1.0, 0),
+            ("V", 1.0, 1), ("B", 1.0, 1), ("N", 1.0, 1), ("M", 1.0, 1),
+            (",", 1.0, 2), (".", 1.0, 2), ("/", 1.0, 2), ("Shift", 1.30, 2),
+        ),
+    )
+    specs.append(_KeySpec(label="^", x=13.70, row=4, w=0.90, h=1.0, zone=3))
+    add_row(4, (("1", 1.0, 3), ("2", 1.0, 3), ("3", 1.0, 3)), x0=np_x)
+    specs.append(_KeySpec(label="Ent", x=np_x + 3.0, row=4, w=1.0, h=2.0, zone=3))
+
+    add_row(
+        5,
+        (
+            ("Ctrl", 1.25, 0), ("Fn", 1.0, 0), ("Win", 1.0, 0), ("Alt", 1.0, 0),
+            ("Space", 5.75, 1), ("Alt", 1.25, 2), ("Ctrl", 1.25, 2),
+        ),
+    )
+    specs.append(_KeySpec(label="<", x=12.75, row=5, w=0.90, h=1.0, zone=3))
+    specs.append(_KeySpec(label="v", x=13.70, row=5, w=0.90, h=1.0, zone=3))
+    specs.append(_KeySpec(label=">", x=14.65, row=5, w=0.90, h=1.0, zone=3))
+    add_row(5, (("0", 2.0, 3), (".", 1.0, 3)), x0=np_x)
+    return tuple(specs)
+
+
+_KEYBOARD_SPECS: tuple[_KeySpec, ...] = _build_loq_keyboard_layout()
 
 
 def _rgb_hex(c: RGBColor) -> str:
     return f"#{c.r:02x}{c.g:02x}{c.b:02x}"
 
 
+def _blend_color(a: RGBColor, b: RGBColor, t: float) -> RGBColor:
+    f = max(0.0, min(1.0, float(t)))
+    return RGBColor(
+        round(a.r + (b.r - a.r) * f),
+        round(a.g + (b.g - a.g) * f),
+        round(a.b + (b.b - a.b) * f),
+    ).clamped()
+
+
+def _contrast_fg(c: RGBColor) -> str:
+    luma = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+    return "#081018" if luma > 135 else "#f1f5f9"
+
+
+def _interpolate_gradient(start: RGBColor, end: RGBColor) -> ZoneColors:
+    return (
+        _blend_color(start, end, 0.0),
+        _blend_color(start, end, 1.0 / 3.0),
+        _blend_color(start, end, 2.0 / 3.0),
+        _blend_color(start, end, 1.0),
+    )
+
+
 def _format_idle(sec: int) -> str:
     return "Idle Off: Never" if sec <= 0 else f"Idle Off: {sec // 60}m"
+
+
+@dataclass(slots=True)
+class _KbdKeyNode:
+    spec: _KeySpec
+    glow_id: int
+    cap_id: int
+    txt_id: int
+    x0: float = 0.0
+    y0: float = 0.0
+    x1: float = 0.0
+    y1: float = 0.0
+
+
+@dataclass(slots=True)
+class _ZoneStripNode:
+    zone: int
+    rect_id: int
+    bar_id: int
+    txt_id: int
+    x0: float = 0.0
+    y0: float = 0.0
+    x1: float = 0.0
+    y1: float = 0.0
 
 
 class ControlPanelWindow:
@@ -181,12 +290,35 @@ class ControlPanelWindow:
         self._zone_rects: list[int] = []
         self._zone_labels: list[int] = []
         self._static_buttons: list[tk.Button] = []
-        self._kbd_keys: list[tuple[int, int, int]] = []
-        self._kbd_hover_rect: int | None = None
+        self._kbd_nodes: list[_KbdKeyNode] = []
+        self._zone_strips: list[_ZoneStripNode] = []
+        self._kbd_ripples: list[tuple[int, float, float, float, str]] = []
+        self._kbd_hover_idx: int | None = None
+        self._kbd_last_drag_zone: int | None = None
+        self._kbd_unit_px = 42.0
         self._last_ui_sig: object = None
+        self._last_synced_mode: SamplingMode | None = None
+        self._last_rendered_kbd: tuple[ZoneColors, int | None] | None = None
         self._brush_color = RGBColor(0, 220, 255)
+        self._grad_start = RGBColor(0, 220, 255)
+        self._grad_end = RGBColor(255, 20, 175)
+        self._recent_colors: list[RGBColor] = [
+            RGBColor(0, 220, 255),
+            RGBColor(255, 20, 175),
+            RGBColor(0, 235, 125),
+            RGBColor(255, 195, 0),
+            RGBColor(165, 55, 255),
+        ]
+        self._studio_action_buttons: dict[str, tk.Button] = {}
+        self._studio_preset_buttons: dict[str, tk.Button] = {}
+        self._swatch_buttons: list[tuple[RGBColor, tk.Button]] = []
+        self._recent_buttons: list[tk.Button] = []
         self._shockwave_on_click_var = tk.BooleanVar(value=True)
         self._kbd_action_var = tk.StringVar(value="click-wave")
+        self._studio_hint_var = tk.StringVar(
+            value="Click any key to ripple waves across all zones  |  Right-click key: Zone Off"
+        )
+        self._wave_speed_label_var = tk.StringVar(value="1.0x")
 
         self._status_var = tk.StringVar(value="Active")
         self._timer_var = tk.StringVar(value="Timer: Off")
@@ -232,32 +364,64 @@ class ControlPanelWindow:
             self._preview_canvas.coords(self._zone_labels[i], x0 + cell_w / 2.0, 52)
 
     def _layout_keyboard_canvas(self, width: int, height: int) -> None:
-        w = max(500, int(width))
-        h = max(220, int(height))
-        max_units = max(sum(wu for _, wu, _ in row) for row in _KEYBOARD_ROWS)
-        unit_px = max(26.0, (w - 28.0) / max_units)
-        row_count = len(_KEYBOARD_ROWS)
-        row_step = max(28.0, min(68.0, (h - 24.0) / row_count))
-        key_h = max(22.0, row_step - 7.0)
-        gap = max(3.0, unit_px * 0.10)
-        total_w = max_units * unit_px
-        x_start = max(10.0, (w - total_w) / 2.0)
-        total_h = row_count * row_step
-        y_start = max(8.0, (h - total_h) / 2.0)
-        font_sz = max(7, min(11, int(key_h * 0.25)))
+        w = max(560, int(width))
+        h = max(240, int(height))
+        strip_h = 24.0
+        strip_gap = 10.0
+        unit_px = max(
+            24.0,
+            min(
+                74.0,
+                (w - 48.0) / _KEYBOARD_TOTAL_W,
+                (h - strip_h - strip_gap - 34.0) / _KEYBOARD_TOTAL_H,
+            ),
+        )
+        self._kbd_unit_px = unit_px
+        total_w = _KEYBOARD_TOTAL_W * unit_px
+        total_h = _KEYBOARD_TOTAL_H * unit_px
+        x_start = max(20.0, (w - total_w) / 2.0)
+        strip_y0 = max(8.0, (h - (strip_h + strip_gap + total_h)) / 2.0)
+        deck_y0 = strip_y0 + strip_h + strip_gap
 
-        idx = 0
-        for r_idx, row in enumerate(_KEYBOARD_ROWS):
-            x_cur = x_start
-            y0 = y_start + r_idx * row_step
-            for _label, width_u, _z_idx in row:
-                kw = width_u * unit_px - gap
-                rect, txt, _z = self._kbd_keys[idx]
-                self._kbd_canvas.coords(rect, x_cur, y0, x_cur + kw, y0 + key_h)
-                self._kbd_canvas.coords(txt, x_cur + kw / 2.0, y0 + key_h / 2.0)
-                self._kbd_canvas.itemconfigure(txt, font=("Segoe UI", font_sz, "bold"))
-                x_cur += width_u * unit_px
-                idx += 1
+        self._kbd_canvas.coords(
+            self._kbd_deck_id,
+            x_start - 12.0,
+            deck_y0 - 9.0,
+            x_start + total_w + 12.0,
+            deck_y0 + total_h + 9.0,
+        )
+        div_x = x_start + 15.72 * unit_px
+        self._kbd_canvas.coords(
+            self._kbd_div_id, div_x, deck_y0 - 2.0, div_x, deck_y0 + total_h + 2.0
+        )
+
+        for strip, (_z, ux0, ux1) in zip(self._zone_strips, _ZONE_STRIP_BOUNDS, strict=True):
+            sx0 = x_start + ux0 * unit_px + 2.0
+            sx1 = x_start + ux1 * unit_px - 2.0
+            sy0 = strip_y0
+            sy1 = strip_y0 + strip_h
+            strip.x0, strip.y0, strip.x1, strip.y1 = sx0, sy0, sx1, sy1
+            self._kbd_canvas.coords(strip.rect_id, sx0, sy0, sx1, sy1)
+            self._kbd_canvas.coords(strip.bar_id, sx0, sy1 - 4.0, sx1, sy1)
+            self._kbd_canvas.coords(strip.txt_id, (sx0 + sx1) / 2.0, (sy0 + sy1 - 4.0) / 2.0)
+
+        gap = max(3.0, unit_px * 0.085)
+        glow_pad = max(1.5, unit_px * 0.04)
+        base_font = max(7, min(11, int(unit_px * 0.22)))
+        for node in self._kbd_nodes:
+            spec = node.spec
+            kx0 = x_start + spec.x * unit_px
+            ky0 = deck_y0 + _ROW_Y_OFFSETS[spec.row] * unit_px
+            kx1 = kx0 + spec.w * unit_px - gap
+            ky1 = ky0 + spec.h * unit_px - gap
+            node.x0, node.y0, node.x1, node.y1 = kx0, ky0, kx1, ky1
+            self._kbd_canvas.coords(
+                node.glow_id, kx0 - glow_pad, ky0 - glow_pad, kx1 + glow_pad, ky1 + glow_pad
+            )
+            self._kbd_canvas.coords(node.cap_id, kx0, ky0, kx1, ky1)
+            self._kbd_canvas.coords(node.txt_id, (kx0 + kx1) / 2.0, (ky0 + ky1) / 2.0)
+            sz = base_font - 1 if len(spec.label) >= 4 and spec.w <= 1.2 else base_font
+            self._kbd_canvas.itemconfigure(node.txt_id, font=("Segoe UI", max(6, sz), "bold"))
 
     def _build_ui(self) -> None:
         # Top Live 4-Zone Preview Bar (always visible above tabs)
@@ -585,187 +749,7 @@ class ControlPanelWindow:
             self._static_buttons.append(btn)
 
         # --- TAB 3: Keyboard Studio ---
-        kbd_card = self._make_card(tab_kbd, expand=True)
-        tk.Label(
-            kbd_card,
-            text="Interactive Full-Keyboard Studio (Click Any Key)",
-            bg=_CARD,
-            fg=_TEXT,
-            font=("Segoe UI", 11, "bold"),
-        ).pack(anchor="w", padx=14, pady=(10, 2))
-        tk.Label(
-            kbd_card,
-            text="4-Zone Hardware (LOQ / Legion ITE 8295): keys in the same zone share 1 LED. Click any key for Wave, or pick a swatch below to Paint!",
-            bg=_CARD,
-            fg=_MUTED,
-            font=("Segoe UI", 9),
-            justify="left",
-        ).pack(anchor="w", padx=14, pady=(0, 6))
-
-        self._kbd_canvas = tk.Canvas(
-            kbd_card, width=880, height=310, bg="#080b11", highlightthickness=0
-        )
-        self._kbd_canvas.pack(fill="both", expand=True, padx=14, pady=(0, 10))
-        for row in _KEYBOARD_ROWS:
-            for label, _width_u, z_idx in row:
-                rect = self._kbd_canvas.create_rectangle(
-                    0, 0, 20, 20, fill="#1f2937", outline="#334155", width=1
-                )
-                txt = self._kbd_canvas.create_text(
-                    10,
-                    10,
-                    text=label,
-                    fill="#f1f5f9",
-                    font=("Segoe UI", 9, "bold"),
-                )
-                self._kbd_canvas.tag_bind(
-                    rect, "<Button-1>", lambda _e, z=z_idx: self._on_kbd_key_click(z)
-                )
-                self._kbd_canvas.tag_bind(
-                    txt, "<Button-1>", lambda _e, z=z_idx: self._on_kbd_key_click(z)
-                )
-                self._kbd_canvas.tag_bind(
-                    rect, "<Enter>", lambda _e, r=rect: self._on_kbd_hover(r, True)
-                )
-                self._kbd_canvas.tag_bind(
-                    rect, "<Leave>", lambda _e, r=rect: self._on_kbd_hover(r, False)
-                )
-                self._kbd_canvas.tag_bind(
-                    txt, "<Enter>", lambda _e, r=rect: self._on_kbd_hover(r, True)
-                )
-                self._kbd_keys.append((rect, txt, z_idx))
-        self._layout_keyboard_canvas(880, 310)
-        self._kbd_canvas.bind(
-            "<Configure>", lambda e: self._layout_keyboard_canvas(e.width, e.height)
-        )
-
-        swatch_card = self._make_card(tab_kbd)
-        shdr = tk.Frame(swatch_card, bg=_CARD)
-        shdr.pack(fill="x", padx=14, pady=(8, 4))
-        tk.Label(
-            shdr,
-            text="1-Click Color Brush (Click a swatch, then click any key above)",
-            bg=_CARD,
-            fg=_TEXT,
-            font=("Segoe UI", 9, "bold"),
-        ).pack(side="left")
-        self._brush_preview = tk.Label(
-            shdr, text="  Brush  ", bg=_rgb_hex(self._brush_color), fg="#000000", font=("Segoe UI", 8, "bold")
-        )
-        self._brush_preview.pack(side="right")
-
-        sw_grid = tk.Frame(swatch_card, bg=_CARD)
-        sw_grid.pack(fill="x", padx=12, pady=(0, 6))
-        for col_idx in range(6):
-            sw_grid.columnconfigure(col_idx, weight=1)
-        for idx, (cname, col) in enumerate(_SWATCH_COLORS):
-            luma = 0.299 * col.r + 0.587 * col.g + 0.114 * col.b
-            tk.Button(
-                sw_grid,
-                text=cname,
-                width=7,
-                relief="flat",
-                bg=_rgb_hex(col),
-                fg="#000000" if luma > 130 else "#ffffff",
-                cursor="hand2",
-                font=("Segoe UI", 8, "bold"),
-                pady=3,
-                command=lambda c=col: self._set_brush_color(c),
-            ).grid(row=idx // 6, column=idx % 6, padx=3, pady=3, sticky="ew")
-
-        ktools = tk.Frame(swatch_card, bg=_CARD)
-        ktools.pack(fill="x", padx=12, pady=(2, 10))
-        tk.Button(
-            ktools,
-            text="Pick Custom Color...",
-            relief="flat",
-            bg=_ACCENT,
-            fg=_ACCENT_TEXT,
-            cursor="hand2",
-            font=("Segoe UI", 8, "bold"),
-            padx=8,
-            pady=3,
-            command=self._pick_brush_color,
-        ).pack(side="left", padx=(0, 4))
-        tk.Button(
-            ktools,
-            text="Paint All Keys",
-            relief="flat",
-            bg=_BTN_BG,
-            fg=_TEXT,
-            cursor="hand2",
-            font=("Segoe UI", 8),
-            padx=8,
-            pady=3,
-            command=self._paint_all_zones,
-        ).pack(side="left", padx=4)
-        tk.Button(
-            ktools,
-            text="Cyberpunk Split",
-            relief="flat",
-            bg=_BTN_BG,
-            fg=_TEXT,
-            cursor="hand2",
-            font=("Segoe UI", 8),
-            padx=8,
-            pady=3,
-            command=lambda: self._apply_preset("cyberpunk"),
-        ).pack(side="left", padx=4)
-        for act_label, act_val in (
-            ("Wave on Click", "click-wave"),
-            ("Key Shockwave", "key-wave"),
-            ("Paint Brush", "paint"),
-        ):
-            tk.Radiobutton(
-                ktools,
-                text=act_label,
-                variable=self._kbd_action_var,
-                value=act_val,
-                bg=_CARD,
-                fg=_ACCENT if act_val == "click-wave" else _TEXT,
-                selectcolor=_BG,
-                activebackground=_CARD,
-                activeforeground=_TEXT,
-                font=("Segoe UI", 8, "bold" if act_val == "click-wave" else "normal"),
-                command=self._on_kbd_action_change,
-            ).pack(side="right", padx=4)
-
-        wrow = tk.Frame(swatch_card, bg=_CARD)
-        wrow.pack(fill="x", padx=12, pady=(0, 10))
-        tk.Label(
-            wrow,
-            text="Wave Speed:",
-            bg=_CARD,
-            fg=_MUTED,
-            font=("Segoe UI", 8, "bold"),
-        ).pack(side="left")
-        tk.Scale(
-            wrow,
-            variable=self._wave_speed_var,
-            from_=0.4,
-            to=2.5,
-            resolution=0.1,
-            orient="horizontal",
-            length=170,
-            bg=_CARD,
-            fg=_TEXT,
-            troughcolor=_BG,
-            highlightthickness=0,
-            font=("Segoe UI", 8),
-            command=lambda _v: self._on_slider_change(),
-        ).pack(side="left", padx=(6, 16))
-        tk.Checkbutton(
-            wrow,
-            text="Shift Color on Typing",
-            variable=self._typing_color_shift_var,
-            bg=_CARD,
-            fg=_TEXT,
-            selectcolor=_BG,
-            activebackground=_CARD,
-            activeforeground=_TEXT,
-            font=("Segoe UI", 8, "bold"),
-            command=self._on_typing_color_shift_toggle,
-        ).pack(side="left")
+        self._build_keyboard_studio_tab(tab_kbd)
 
         # --- TAB 4: Automation & Timer ---
         timer_card = self._make_card(tab_auto)
@@ -889,6 +873,630 @@ class ControlPanelWindow:
             command=lambda: self._engine.trigger_flash(RGBColor(0, 220, 255), pulses=2),
         ).pack(side="right")
 
+    def _build_keyboard_studio_tab(self, tab_kbd: tk.Frame) -> None:
+        kbd_card = self._make_card(tab_kbd, expand=True)
+        khdr = tk.Frame(kbd_card, bg=_CARD)
+        khdr.pack(fill="x", padx=14, pady=(8, 4))
+
+        title_col = tk.Frame(khdr, bg=_CARD)
+        title_col.pack(side="left")
+        tk.Label(
+            title_col,
+            text="Keyboard Studio",
+            bg=_CARD,
+            fg=_TEXT,
+            font=("Segoe UI", 11, "bold"),
+        ).pack(anchor="w")
+        tk.Label(
+            title_col,
+            textvariable=self._studio_hint_var,
+            bg=_CARD,
+            fg=_MUTED,
+            font=("Segoe UI", 8),
+        ).pack(anchor="w")
+
+        tool_bar = tk.Frame(khdr, bg=_CARD)
+        tool_bar.pack(side="right", pady=2)
+        tk.Button(
+            tool_bar,
+            text="Test ▶",
+            relief="flat",
+            bg="#0e7490",
+            fg="#f8fafc",
+            cursor="hand2",
+            font=("Segoe UI", 8, "bold"),
+            padx=7,
+            pady=4,
+            command=self._test_studio_wave,
+        ).pack(side="right", padx=(6, 0))
+
+        for act_label, act_val in (
+            ("Eyedropper", "eyedropper"),
+            ("Paint Brush", "paint"),
+            ("Key Shockwave", "key-wave"),
+            ("Wave on Click", "click-wave"),
+        ):
+            btn = tk.Button(
+                tool_bar,
+                text=act_label,
+                relief="flat",
+                bg=_BTN_BG,
+                fg=_TEXT,
+                cursor="hand2",
+                font=("Segoe UI", 8, "bold"),
+                padx=7,
+                pady=4,
+                command=lambda v=act_val: self._set_kbd_action(v),
+            )
+            btn.pack(side="right", padx=2)
+            self._studio_action_buttons[act_val] = btn
+
+        self._kbd_canvas = tk.Canvas(
+            kbd_card, width=900, height=320, bg="#070a10", highlightthickness=0
+        )
+        self._kbd_canvas.pack(fill="both", expand=True, padx=14, pady=(2, 10))
+        self._kbd_deck_id = self._kbd_canvas.create_rectangle(
+            0, 0, 100, 100, fill="#0d121c", outline="#1e293b", width=2
+        )
+        self._kbd_div_id = self._kbd_canvas.create_line(
+            0, 0, 0, 100, fill="#1e293b", width=1
+        )
+        for z_idx, _ux0, _ux1 in _ZONE_STRIP_BOUNDS:
+            srect = self._kbd_canvas.create_rectangle(
+                0, 0, 40, 20, fill="#111620", outline="#283548", width=1
+            )
+            sbar = self._kbd_canvas.create_rectangle(
+                0, 16, 40, 20, fill="#38bdf8", outline="", width=0
+            )
+            stxt = self._kbd_canvas.create_text(
+                20, 9, text=f"Z{z_idx + 1}", fill=_TEXT, font=("Segoe UI", 8, "bold")
+            )
+            self._zone_strips.append(
+                _ZoneStripNode(zone=z_idx, rect_id=srect, bar_id=sbar, txt_id=stxt)
+            )
+
+        for spec in _KEYBOARD_SPECS:
+            glow = self._kbd_canvas.create_rectangle(0, 0, 20, 20, fill="#0a0e16", outline="")
+            cap = self._kbd_canvas.create_rectangle(
+                0, 0, 20, 20, fill="#161c26", outline="#283344", width=1
+            )
+            txt = self._kbd_canvas.create_text(
+                10, 10, text=spec.label, fill="#94a3b8", font=("Segoe UI", 8, "bold")
+            )
+            self._kbd_nodes.append(
+                _KbdKeyNode(spec=spec, glow_id=glow, cap_id=cap, txt_id=txt)
+            )
+
+        self._layout_keyboard_canvas(900, 320)
+        self._kbd_canvas.bind(
+            "<Configure>", lambda e: self._layout_keyboard_canvas(e.width, e.height)
+        )
+        self._kbd_canvas.bind("<Motion>", lambda e: self._on_kbd_canvas_motion(e.x, e.y))
+        self._kbd_canvas.bind("<Leave>", lambda _e: self._on_kbd_canvas_leave())
+        self._kbd_canvas.bind("<Button-1>", lambda e: self._on_kbd_canvas_click(e.x, e.y))
+        self._kbd_canvas.bind("<B1-Motion>", lambda e: self._on_kbd_canvas_drag(e.x, e.y))
+        self._kbd_canvas.bind("<ButtonRelease-1>", lambda _e: self._on_kbd_canvas_release())
+        self._kbd_canvas.bind("<Button-3>", lambda e: self._on_kbd_canvas_right_click(e.x, e.y))
+
+        # Bottom 2-Column Studio Dock
+        dock = tk.Frame(tab_kbd, bg=_BG)
+        dock.pack(fill="x", padx=14, pady=(0, 6))
+        dock.columnconfigure(0, weight=5, uniform="dock")
+        dock.columnconfigure(1, weight=5, uniform="dock")
+
+        paint_card = tk.Frame(
+            dock, bg=_CARD, highlightbackground=_CARD_BORDER, highlightthickness=1
+        )
+        paint_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+
+        b_hdr = tk.Frame(paint_card, bg=_CARD)
+        b_hdr.pack(fill="x", padx=10, pady=(8, 4))
+        tk.Label(b_hdr, text="Brush:", bg=_CARD, fg=_TEXT, font=("Segoe UI", 8, "bold")).pack(
+            side="left"
+        )
+        self._brush_preview = tk.Label(
+            b_hdr,
+            text=f" {_rgb_hex(self._brush_color).upper()} ",
+            bg=_rgb_hex(self._brush_color),
+            fg=_contrast_fg(self._brush_color),
+            font=("Segoe UI", 8, "bold"),
+            padx=3,
+            pady=1,
+        )
+        self._brush_preview.pack(side="left", padx=(4, 4))
+        tk.Button(
+            b_hdr,
+            text="Custom...",
+            relief="flat",
+            bg=_ACCENT,
+            fg=_ACCENT_TEXT,
+            cursor="hand2",
+            font=("Segoe UI", 8, "bold"),
+            padx=5,
+            pady=2,
+            command=self._pick_brush_color,
+        ).pack(side="left", padx=(0, 4))
+
+        for r_idx, col in enumerate(self._recent_colors):
+            rb = tk.Button(
+                b_hdr,
+                text="",
+                width=2,
+                relief="flat",
+                bg=_rgb_hex(col),
+                cursor="hand2",
+                padx=2,
+                command=lambda idx=r_idx: self._set_brush_color(self._recent_colors[idx]),
+            )
+            rb.pack(side="left", padx=1)
+            self._recent_buttons.append(rb)
+
+        tk.Button(
+            b_hdr,
+            text="Flip",
+            relief="flat",
+            bg=_BTN_BG,
+            fg=_TEXT,
+            cursor="hand2",
+            font=("Segoe UI", 8),
+            padx=6,
+            pady=2,
+            command=self._reverse_static_zones,
+        ).pack(side="right", padx=(3, 0))
+        tk.Button(
+            b_hdr,
+            text="Fill All",
+            relief="flat",
+            bg=_BTN_BG,
+            fg=_TEXT,
+            cursor="hand2",
+            font=("Segoe UI", 8),
+            padx=6,
+            pady=2,
+            command=self._paint_all_zones,
+        ).pack(side="right")
+
+        sw_grid = tk.Frame(paint_card, bg=_CARD)
+        sw_grid.pack(fill="x", padx=10, pady=(2, 6))
+        for col_idx in range(6):
+            sw_grid.columnconfigure(col_idx, weight=1)
+        for idx, (cname, col) in enumerate(_SWATCH_COLORS):
+            btn = tk.Button(
+                sw_grid,
+                text=cname,
+                width=6,
+                relief="flat",
+                bg=_rgb_hex(col),
+                fg=_contrast_fg(col),
+                cursor="hand2",
+                font=("Segoe UI", 8, "bold"),
+                pady=2,
+                command=lambda c=col: self._set_brush_color(c),
+            )
+            btn.grid(row=idx // 6, column=idx % 6, padx=2, pady=2, sticky="ew")
+            self._swatch_buttons.append((col, btn))
+
+        g_row = tk.Frame(paint_card, bg=_CARD)
+        g_row.pack(fill="x", padx=10, pady=(2, 8))
+        tk.Label(
+            g_row, text="Gradient Z1→Z4:", bg=_CARD, fg=_MUTED, font=("Segoe UI", 8, "bold")
+        ).pack(side="left")
+        self._grad_start_btn = tk.Button(
+            g_row,
+            text="Start",
+            width=5,
+            relief="flat",
+            bg=_rgb_hex(self._grad_start),
+            fg=_contrast_fg(self._grad_start),
+            cursor="hand2",
+            font=("Segoe UI", 8, "bold"),
+            command=lambda: self._pick_gradient_stop(is_start=True),
+        )
+        self._grad_start_btn.pack(side="left", padx=(4, 2))
+        tk.Label(g_row, text="→", bg=_CARD, fg=_MUTED, font=("Segoe UI", 9, "bold")).pack(
+            side="left"
+        )
+        self._grad_end_btn = tk.Button(
+            g_row,
+            text="End",
+            width=5,
+            relief="flat",
+            bg=_rgb_hex(self._grad_end),
+            fg=_contrast_fg(self._grad_end),
+            cursor="hand2",
+            font=("Segoe UI", 8, "bold"),
+            command=lambda: self._pick_gradient_stop(is_start=False),
+        )
+        self._grad_end_btn.pack(side="left", padx=(2, 5))
+        tk.Button(
+            g_row,
+            text="Apply",
+            relief="flat",
+            bg=_ACCENT,
+            fg=_ACCENT_TEXT,
+            cursor="hand2",
+            font=("Segoe UI", 8, "bold"),
+            padx=7,
+            pady=2,
+            command=self._apply_gradient,
+        ).pack(side="left", padx=(0, 4))
+        tk.Button(
+            g_row,
+            text="Random Neon",
+            relief="flat",
+            bg=_BTN_BG,
+            fg=_TEXT,
+            cursor="hand2",
+            font=("Segoe UI", 8),
+            padx=6,
+            pady=2,
+            command=self._randomize_studio_zones,
+        ).pack(side="right")
+
+        preset_card = tk.Frame(
+            dock, bg=_CARD, highlightbackground=_CARD_BORDER, highlightthickness=1
+        )
+        preset_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+
+        p_hdr = tk.Frame(preset_card, bg=_CARD)
+        p_hdr.pack(fill="x", padx=10, pady=(8, 4))
+        tk.Label(
+            p_hdr, text="Studio Presets (1-Click)", bg=_CARD, fg=_TEXT, font=("Segoe UI", 9, "bold")
+        ).pack(side="left")
+        tk.Label(
+            p_hdr,
+            text="Right-click Strip: Pick Zone Color",
+            bg=_CARD,
+            fg=_MUTED,
+            font=("Segoe UI", 7),
+        ).pack(side="right")
+
+        p_grid = tk.Frame(preset_card, bg=_CARD)
+        p_grid.pack(fill="x", padx=10, pady=(0, 6))
+        for col_idx in range(4):
+            p_grid.columnconfigure(col_idx, weight=1, uniform="pcol")
+        for idx, (pname, pzones) in enumerate(COLOR_PRESETS.items()):
+            cell = tk.Frame(p_grid, bg=_BTN_BG)
+            cell.grid(row=idx // 4, column=idx % 4, padx=2, pady=2, sticky="ew")
+            pbtn = tk.Button(
+                cell,
+                text=pname.title(),
+                relief="flat",
+                bg=_BTN_BG,
+                fg=_TEXT,
+                cursor="hand2",
+                font=("Segoe UI", 8, "bold"),
+                pady=1,
+                command=lambda n=pname: self._apply_preset(n),
+            )
+            pbtn.pack(fill="x")
+            bar = tk.Frame(cell, bg=_BG, height=4)
+            bar.pack(fill="x")
+            for zc in pzones:
+                seg = tk.Frame(bar, bg=_rgb_hex(zc), height=4)
+                seg.pack(side="left", fill="both", expand=True)
+                seg.bind("<Button-1>", lambda _e, n=pname: self._apply_preset(n))
+            self._studio_preset_buttons[pname] = pbtn
+
+        wrow = tk.Frame(preset_card, bg=_CARD)
+        wrow.pack(fill="x", padx=10, pady=(0, 8))
+        tk.Label(
+            wrow, text="Wave Speed:", bg=_CARD, fg=_MUTED, font=("Segoe UI", 8, "bold")
+        ).pack(side="left")
+        tk.Scale(
+            wrow,
+            variable=self._wave_speed_var,
+            from_=0.4,
+            to=2.5,
+            resolution=0.1,
+            orient="horizontal",
+            length=135,
+            showvalue=False,
+            bg=_CARD,
+            fg=_TEXT,
+            troughcolor=_BG,
+            highlightthickness=0,
+            command=lambda _v: self._on_slider_change(),
+        ).pack(side="left", padx=(6, 4))
+        tk.Label(
+            wrow,
+            textvariable=self._wave_speed_label_var,
+            bg=_CARD,
+            fg=_ACCENT,
+            font=("Segoe UI", 8, "bold"),
+            width=4,
+            anchor="w",
+        ).pack(side="left", padx=(0, 10))
+        tk.Checkbutton(
+            wrow,
+            text="Shift Color on Typing",
+            variable=self._typing_color_shift_var,
+            bg=_CARD,
+            fg=_TEXT,
+            selectcolor=_BG,
+            activebackground=_CARD,
+            activeforeground=_TEXT,
+            font=("Segoe UI", 8, "bold"),
+            command=self._on_typing_color_shift_toggle,
+        ).pack(side="right")
+
+        self._sync_studio_action_styles()
+
+    def _sync_studio_action_styles(self) -> None:
+        act = self._kbd_action_var.get()
+        hints = {
+            "click-wave": "Click key/zone to ripple wave • Right-click: Off",
+            "key-wave": "Click key/zone for shockwave • Right-click: Off",
+            "paint": "Click or drag keys to paint • Right-click: Toggle Off",
+            "eyedropper": "Click any key or zone strip to copy its color",
+        }
+        self._studio_hint_var.set(hints.get(act, hints["click-wave"]))
+        for act_val, btn in self._studio_action_buttons.items():
+            active = act == act_val
+            btn.configure(
+                bg=_ACCENT if active else _BTN_BG,
+                fg=_ACCENT_TEXT if active else _TEXT,
+            )
+        if hasattr(self, "_kbd_canvas"):
+            self._kbd_canvas.configure(cursor="crosshair" if act == "eyedropper" else "arrow")
+
+    def _set_kbd_action(self, action: str) -> None:
+        self._kbd_action_var.set(action)
+        self._on_kbd_action_change()
+
+    def _test_studio_wave(self) -> None:
+        curr_mode = self._engine.get_snapshot().mode
+        target: SamplingMode = "key-wave" if self._kbd_action_var.get() == "key-wave" else "click-wave"
+        if curr_mode != target:
+            self._engine.set_mode(target)
+        self._kbd_action_var.set(target)
+        self._shockwave_on_click_var.set(target == "click-wave")
+        self._last_synced_mode = target
+        self._engine.trigger_key_wave(0)
+        if self._kbd_nodes:
+            anchor = next((n for n in self._kbd_nodes if n.spec.label == "A"), self._kbd_nodes[0])
+            self._spawn_studio_ripple(
+                (anchor.x0 + anchor.x1) / 2.0,
+                (anchor.y0 + anchor.y1) / 2.0,
+                "#38bdf8",
+            )
+        self._refresh_button_styles()
+
+    def _reverse_static_zones(self) -> None:
+        z = self._engine.get_snapshot().static_zones
+        self._engine.set_static_zones((z[3], z[2], z[1], z[0]))
+        self._engine.set_mode("static")
+        self._kbd_action_var.set("paint")
+        self._shockwave_on_click_var.set(False)
+        self._last_synced_mode = "static"
+        self._refresh_button_styles()
+
+    def _pick_gradient_stop(self, *, is_start: bool) -> None:
+        current = self._grad_start if is_start else self._grad_end
+        picked, _ = colorchooser.askcolor(
+            color=_rgb_hex(current),
+            title="Pick Gradient Start (Z1)" if is_start else "Pick Gradient End (Z4)",
+            parent=self.root,
+        )
+        if picked is None:
+            return
+        col = RGBColor(int(picked[0]), int(picked[1]), int(picked[2])).clamped()
+        if is_start:
+            self._grad_start = col
+            self._grad_start_btn.configure(bg=_rgb_hex(col), fg=_contrast_fg(col))
+        else:
+            self._grad_end = col
+            self._grad_end_btn.configure(bg=_rgb_hex(col), fg=_contrast_fg(col))
+
+    def _apply_gradient(self) -> None:
+        zones = _interpolate_gradient(self._grad_start, self._grad_end)
+        self._engine.set_static_zones(zones)
+        self._engine.set_mode("static")
+        self._kbd_action_var.set("paint")
+        self._shockwave_on_click_var.set(False)
+        self._last_synced_mode = "static"
+        self._refresh_button_styles()
+
+    def _randomize_studio_zones(self) -> None:
+        h1 = random.random()
+        h2 = (h1 + random.uniform(0.22, 0.48)) % 1.0
+        r1, g1, b1 = colorsys.hsv_to_rgb(h1, 0.94, 1.0)
+        r2, g2, b2 = colorsys.hsv_to_rgb(h2, 0.94, 1.0)
+        self._grad_start = RGBColor(round(r1 * 255), round(g1 * 255), round(b1 * 255)).clamped()
+        self._grad_end = RGBColor(round(r2 * 255), round(g2 * 255), round(b2 * 255)).clamped()
+        self._grad_start_btn.configure(
+            bg=_rgb_hex(self._grad_start), fg=_contrast_fg(self._grad_start)
+        )
+        self._grad_end_btn.configure(bg=_rgb_hex(self._grad_end), fg=_contrast_fg(self._grad_end))
+        self._apply_gradient()
+
+    def _hit_test_keyboard(self, x: float, y: float) -> tuple[str, int, int, float, float] | None:
+        for idx, node in enumerate(self._kbd_nodes):
+            if node.x0 <= x <= node.x1 and node.y0 <= y <= node.y1:
+                return ("key", idx, node.spec.zone, (node.x0 + node.x1) / 2.0, (node.y0 + node.y1) / 2.0)
+        for strip in self._zone_strips:
+            if strip.x0 <= x <= strip.x1 and strip.y0 <= y <= strip.y1:
+                return ("strip", strip.zone, strip.zone, (strip.x0 + strip.x1) / 2.0, (strip.y0 + strip.y1) / 2.0)
+        return None
+
+    def _spawn_studio_ripple(self, cx: float, cy: float, color_hex: str) -> None:
+        if not hasattr(self, "_kbd_canvas"):
+            return
+        oval_id = self._kbd_canvas.create_oval(
+            cx - 6.0, cy - 6.0, cx + 6.0, cy + 6.0, outline=color_hex, width=2.5
+        )
+        self._kbd_ripples.append((oval_id, cx, cy, time.monotonic(), color_hex))
+        if len(self._kbd_ripples) > 8:
+            old_id, *_ = self._kbd_ripples.pop(0)
+            self._kbd_canvas.delete(old_id)
+
+    def _step_studio_ripples(self, wave_speed: float) -> None:
+        if not self._kbd_ripples:
+            return
+        now_t = time.monotonic()
+        duration = max(0.16, 0.42 / max(0.4, wave_speed))
+        max_r = max(72.0, self._kbd_unit_px * 3.6)
+        deck_rgb = RGBColor(13, 18, 28)
+        alive: list[tuple[int, float, float, float, str]] = []
+        for oval_id, cx, cy, t0, color_hex in self._kbd_ripples:
+            age = now_t - t0
+            if age >= duration:
+                self._kbd_canvas.delete(oval_id)
+                continue
+            p = age / duration
+            rad = 8.0 + (max_r - 8.0) * (1.0 - (1.0 - p) ** 2)
+            base_c = RGBColor(
+                int(color_hex[1:3], 16),
+                int(color_hex[3:5], 16),
+                int(color_hex[5:7], 16),
+            )
+            faded = _blend_color(base_c, deck_rgb, min(0.95, p**1.2))
+            self._kbd_canvas.coords(oval_id, cx - rad, cy - rad, cx + rad, cy + rad)
+            self._kbd_canvas.itemconfigure(
+                oval_id, outline=_rgb_hex(faded), width=max(1.0, 2.6 * (1.0 - p))
+            )
+            alive.append((oval_id, cx, cy, t0, color_hex))
+        self._kbd_ripples = alive
+
+    def _on_kbd_canvas_motion(self, x: float, y: float) -> None:
+        hit = self._hit_test_keyboard(x, y)
+        new_hover = hit[1] if hit is not None and hit[0] == "key" else None
+        if new_hover != self._kbd_hover_idx:
+            self._kbd_hover_idx = new_hover
+        act = self._kbd_action_var.get()
+        if hit is None:
+            self._kbd_canvas.configure(cursor="crosshair" if act == "eyedropper" else "arrow")
+        else:
+            self._kbd_canvas.configure(cursor="crosshair" if act == "eyedropper" else "hand2")
+
+    def _on_kbd_canvas_leave(self) -> None:
+        self._kbd_hover_idx = None
+        act = self._kbd_action_var.get()
+        self._kbd_canvas.configure(cursor="crosshair" if act == "eyedropper" else "arrow")
+
+    def _on_kbd_canvas_click(self, x: float, y: float) -> None:
+        hit = self._hit_test_keyboard(x, y)
+        if hit is None:
+            return
+        _kind, _idx, z_idx, cx, cy = hit
+        self._handle_studio_zone_action(z_idx, cx=cx, cy=cy, is_drag=False)
+
+    def _on_kbd_canvas_drag(self, x: float, y: float) -> None:
+        if self._kbd_action_var.get() != "paint":
+            return
+        hit = self._hit_test_keyboard(x, y)
+        if hit is None:
+            return
+        _kind, _idx, z_idx, cx, cy = hit
+        if z_idx != self._kbd_last_drag_zone:
+            self._handle_studio_zone_action(z_idx, cx=cx, cy=cy, is_drag=True)
+
+    def _on_kbd_canvas_release(self) -> None:
+        self._kbd_last_drag_zone = None
+
+    def _on_kbd_canvas_right_click(self, x: float, y: float) -> None:
+        hit = self._hit_test_keyboard(x, y)
+        if hit is None:
+            return
+        kind, _idx, z_idx, _cx, _cy = hit
+        if kind == "strip":
+            self._pick_zone_color(z_idx)
+            return
+        zones = list(self._engine.get_snapshot().static_zones)
+        curr = zones[z_idx]
+        zones[z_idx] = RGBColor(0, 0, 0) if (curr.r + curr.g + curr.b) > 0 else self._brush_color
+        self._engine.set_static_zones((zones[0], zones[1], zones[2], zones[3]))
+        self._engine.set_mode("static")
+        self._kbd_action_var.set("paint")
+        self._shockwave_on_click_var.set(False)
+        self._last_synced_mode = "static"
+        self._refresh_button_styles()
+
+    def _handle_studio_zone_action(
+        self,
+        zone_index: int,
+        *,
+        cx: float,
+        cy: float,
+        is_drag: bool,
+    ) -> None:
+        act = self._kbd_action_var.get()
+        snap = self._engine.get_snapshot()
+        if act == "eyedropper":
+            live_c = snap.current_zones[zone_index]
+            sampled = live_c if (live_c.r + live_c.g + live_c.b) > 0 else snap.static_zones[zone_index]
+            self._set_brush_color(sampled)
+            self._spawn_studio_ripple(cx, cy, _rgb_hex(sampled))
+            return
+        if act in ("click-wave", "key-wave"):
+            if is_drag:
+                return
+            target: SamplingMode = "key-wave" if act == "key-wave" else "click-wave"
+            if snap.mode != target:
+                self._engine.set_mode(target)
+            self._last_synced_mode = target
+            self._engine.trigger_key_wave(zone_index)
+            self._spawn_studio_ripple(cx, cy, _rgb_hex(snap.static_zones[zone_index]))
+            self._refresh_button_styles()
+            return
+        self._kbd_last_drag_zone = zone_index
+        zones = list(snap.static_zones)
+        zones[zone_index] = self._brush_color
+        self._engine.set_static_zones((zones[0], zones[1], zones[2], zones[3]))
+        if snap.mode != "static":
+            self._engine.set_mode("static")
+        self._last_synced_mode = "static"
+        if not is_drag:
+            self._spawn_studio_ripple(cx, cy, _rgb_hex(self._brush_color))
+        self._refresh_button_styles()
+
+    def _render_keyboard_canvas(self, zones: ZoneColors) -> None:
+        sig = (zones, self._kbd_hover_idx)
+        if sig == self._last_rendered_kbd:
+            return
+        self._last_rendered_kbd = sig
+        deck_base = RGBColor(8, 11, 17)
+        key_base = RGBColor(16, 22, 33)
+        strip_base = RGBColor(14, 19, 28)
+        white = RGBColor(255, 255, 255)
+
+        for strip in self._zone_strips:
+            c = zones[strip.zone]
+            lit = (c.r + c.g + c.b) > 0
+            pill_bg = _rgb_hex(_blend_color(c, strip_base, 0.78)) if lit else "#111620"
+            bar_bg = _rgb_hex(c) if lit else "#263246"
+            pill_outline = _rgb_hex(_blend_color(c, white, 0.2)) if lit else "#283548"
+            self._kbd_canvas.itemconfigure(strip.rect_id, fill=pill_bg, outline=pill_outline)
+            self._kbd_canvas.itemconfigure(strip.bar_id, fill=bar_bg)
+            self._kbd_canvas.itemconfigure(
+                strip.txt_id,
+                text=f"Z{strip.zone + 1}  {_rgb_hex(c).upper()}",
+                fill=_TEXT if lit else _MUTED,
+            )
+
+        for idx, node in enumerate(self._kbd_nodes):
+            c = zones[node.spec.zone]
+            lit = (c.r + c.g + c.b) > 0
+            hovered = idx == self._kbd_hover_idx
+            if lit:
+                glow_hex = _rgb_hex(_blend_color(c, deck_base, 0.42))
+                cap_hex = _rgb_hex(_blend_color(c, key_base, 0.14))
+                outline_hex = "#ffffff" if hovered else _rgb_hex(_blend_color(c, white, 0.24))
+                txt_hex = _contrast_fg(c)
+            else:
+                glow_hex = "#0a0e16"
+                cap_hex = "#161c26"
+                outline_hex = _ACCENT if hovered else "#283344"
+                txt_hex = "#94a3b8"
+            self._kbd_canvas.itemconfigure(node.glow_id, fill=glow_hex)
+            self._kbd_canvas.itemconfigure(
+                node.cap_id,
+                fill=cap_hex,
+                outline=outline_hex,
+                width=2 if hovered else 1,
+            )
+            self._kbd_canvas.itemconfigure(node.txt_id, fill=txt_hex)
+
     def _pull_snapshot_to_controls(self) -> None:
         snap = self._engine.get_snapshot()
         self._fps_var.set(round(snap.fps, 1))
@@ -898,6 +1506,7 @@ class ControlPanelWindow:
         self._min_b_var.set(round(snap.min_brightness, 2))
         self._crop_var.set(round(snap.crop_top, 2))
         self._wave_speed_var.set(round(snap.wave_speed, 2))
+        self._wave_speed_label_var.set(f"{snap.wave_speed:.1f}x")
         self._speed_var.set(snap.effect_speed)
         self._pause_var.set(snap.paused)
         self._night_var.set(snap.night_mode)
@@ -906,8 +1515,11 @@ class ControlPanelWindow:
         self._smart_switch_var.set(snap.smart_switch)
         self._typing_color_shift_var.set(snap.typing_color_shift)
         self._shockwave_on_click_var.set(snap.mode == "click-wave")
+        self._last_synced_mode = snap.mode
         if snap.mode in ("click-wave", "key-wave"):
             self._kbd_action_var.set(snap.mode)
+        elif snap.mode == "static":
+            self._kbd_action_var.set("paint")
         self._startup_var.set(is_startup_enabled())
         self._refresh_button_styles()
 
@@ -931,14 +1543,21 @@ class ControlPanelWindow:
         self._wave_btn.configure(text=f"Wave: {snap.wave_direction.title()}")
         self._idle_btn.configure(text=_format_idle(snap.idle_timeout_sec))
         for btn, color in zip(self._static_buttons, snap.static_zones, strict=True):
-            luma = 0.299 * color.r + 0.587 * color.g + 0.114 * color.b
-            btn.configure(bg=_rgb_hex(color), fg="#000000" if luma > 140 else "#ffffff")
+            btn.configure(bg=_rgb_hex(color), fg=_contrast_fg(color))
+        for pname, pbtn in self._studio_preset_buttons.items():
+            active_p = snap.mode == "static" and snap.static_zones == COLOR_PRESETS[pname]
+            pbtn.configure(
+                bg=_ACCENT if active_p else _BTN_BG,
+                fg=_ACCENT_TEXT if active_p else _TEXT,
+            )
+        self._sync_studio_action_styles()
         pairs = [f"{exe} -> {m}" for exe, m in sorted(snap.app_profiles.items())]
         self._profiles_label.configure(text="Rules: " + ("  |  ".join(pairs) if pairs else "None"))
 
     def _select_mode(self, mode: SamplingMode) -> None:
         self._engine.set_mode(mode)
         self._shockwave_on_click_var.set(mode == "click-wave")
+        self._last_synced_mode = mode
         if mode in ("click-wave", "key-wave"):
             self._kbd_action_var.set(mode)
         elif mode == "static":
@@ -953,6 +1572,7 @@ class ControlPanelWindow:
         self._engine.apply_preset(preset_name)
         self._shockwave_on_click_var.set(False)
         self._kbd_action_var.set("paint")
+        self._last_synced_mode = "static"
         self._refresh_button_styles()
 
     def _apply_combo(self, combo_name: str) -> None:
@@ -962,6 +1582,8 @@ class ControlPanelWindow:
     def _on_slider_change(self) -> None:
         if self._syncing_ui:
             return
+        wspd = float(self._wave_speed_var.get())
+        self._wave_speed_label_var.set(f"{wspd:.1f}x")
         crop = float(self._crop_var.get())
         self._engine.update_tuning(
             fps=float(self._fps_var.get()),
@@ -971,7 +1593,7 @@ class ControlPanelWindow:
             min_brightness=float(self._min_b_var.get()),
             crop_top=crop,
             crop_bottom=crop,
-            wave_speed=float(self._wave_speed_var.get()),
+            wave_speed=wspd,
         )
 
     def _on_hw_speed(self) -> None:
@@ -1007,22 +1629,36 @@ class ControlPanelWindow:
         self._refresh_button_styles()
 
     def _set_brush_color(self, color: RGBColor) -> None:
-        self._brush_color = color.clamped()
+        c = color.clamped()
+        self._brush_color = c
         self._shockwave_on_click_var.set(False)
         self._kbd_action_var.set("paint")
-        luma = 0.299 * self._brush_color.r + 0.587 * self._brush_color.g + 0.114 * self._brush_color.b
         self._brush_preview.configure(
-            bg=_rgb_hex(self._brush_color), fg="#000000" if luma > 130 else "#ffffff"
+            text=f" {_rgb_hex(c).upper()} ",
+            bg=_rgb_hex(c),
+            fg=_contrast_fg(c),
         )
+        if c not in self._recent_colors and (c.r + c.g + c.b) > 0:
+            self._recent_colors = [c, *self._recent_colors[:4]]
+            for rb, rc in zip(self._recent_buttons, self._recent_colors, strict=True):
+                rb.configure(bg=_rgb_hex(rc))
+        self._sync_studio_action_styles()
 
     def _on_kbd_action_change(self) -> None:
         act = self._kbd_action_var.get()
         if act == "click-wave":
             self._shockwave_on_click_var.set(True)
             self._engine.set_mode("click-wave")
+            self._last_synced_mode = "click-wave"
         elif act == "key-wave":
             self._shockwave_on_click_var.set(False)
             self._engine.set_mode("key-wave")
+            self._last_synced_mode = "key-wave"
+        elif act == "paint":
+            self._shockwave_on_click_var.set(False)
+            if self._engine.get_snapshot().mode != "static":
+                self._engine.set_mode("static")
+            self._last_synced_mode = "static"
         else:
             self._shockwave_on_click_var.set(False)
         self._refresh_button_styles()
@@ -1039,32 +1675,9 @@ class ControlPanelWindow:
         c = self._brush_color
         self._engine.set_static_zones((c, c, c, c))
         self._engine.set_mode("static")
-        self._refresh_button_styles()
-
-    def _on_kbd_hover(self, rect_id: int, entering: bool) -> None:
-        if self._kbd_hover_rect is not None and self._kbd_hover_rect != rect_id:
-            self._kbd_canvas.itemconfigure(self._kbd_hover_rect, outline="#334155", width=1)
-        if entering:
-            self._kbd_hover_rect = rect_id
-            self._kbd_canvas.itemconfigure(rect_id, outline=_ACCENT, width=2)
-        elif self._kbd_hover_rect == rect_id:
-            self._kbd_hover_rect = None
-            self._kbd_canvas.itemconfigure(rect_id, outline="#334155", width=1)
-
-    def _on_kbd_key_click(self, zone_index: int) -> None:
-        act = self._kbd_action_var.get()
-        curr_mode = self._engine.get_snapshot().mode
-        if act in ("click-wave", "key-wave") or self._shockwave_on_click_var.get():
-            target: SamplingMode = "key-wave" if act == "key-wave" else "click-wave"
-            if curr_mode != target:
-                self._engine.set_mode(target)
-            self._engine.trigger_key_wave(zone_index)
-            self._refresh_button_styles()
-            return
-        zones = list(self._engine.get_snapshot().static_zones)
-        zones[zone_index] = self._brush_color
-        self._engine.set_static_zones((zones[0], zones[1], zones[2], zones[3]))
-        self._engine.set_mode("static")
+        self._kbd_action_var.set("paint")
+        self._shockwave_on_click_var.set(False)
+        self._last_synced_mode = "static"
         self._refresh_button_styles()
 
     def _bind_app(self) -> None:
@@ -1103,9 +1716,11 @@ class ControlPanelWindow:
         if self._shockwave_on_click_var.get():
             self._kbd_action_var.set("click-wave")
             self._engine.set_mode("click-wave")
+            self._last_synced_mode = "click-wave"
         elif self._engine.get_snapshot().mode in ("click-wave", "key-wave"):
             self._kbd_action_var.set("paint")
             self._engine.set_mode("typing")
+            self._last_synced_mode = "typing"
         self._refresh_button_styles()
 
     def _on_startup_toggle(self) -> None:
@@ -1132,8 +1747,12 @@ class ControlPanelWindow:
         self._smart_switch_var.set(snap.smart_switch)
         self._typing_color_shift_var.set(snap.typing_color_shift)
         self._shockwave_on_click_var.set(snap.mode == "click-wave")
-        if snap.mode in ("click-wave", "key-wave"):
-            self._kbd_action_var.set(snap.mode)
+        if snap.mode != self._last_synced_mode:
+            self._last_synced_mode = snap.mode
+            if snap.mode in ("click-wave", "key-wave"):
+                self._kbd_action_var.set(snap.mode)
+            elif self._kbd_action_var.get() in ("click-wave", "key-wave"):
+                self._kbd_action_var.set("paint")
 
         if snap.timer_remaining_sec > 0:
             mm, ss = divmod(snap.timer_remaining_sec, 60)
@@ -1149,12 +1768,8 @@ class ControlPanelWindow:
                 self._zone_labels[idx], text=f"Z{idx + 1} {hex_c.upper()}"
             )
 
-        for rect, txt, z_idx in self._kbd_keys:
-            c = snap.current_zones[z_idx]
-            luma = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
-            fill_hex = _rgb_hex(c) if (c.r + c.g + c.b) > 0 else "#181d27"
-            self._kbd_canvas.itemconfigure(rect, fill=fill_hex)
-            self._kbd_canvas.itemconfigure(txt, fill="#0b1117" if luma > 135 else "#e6edf3")
+        self._render_keyboard_canvas(snap.current_zones)
+        self._step_studio_ripples(snap.wave_speed)
 
         sig = (
             snap.mode,
