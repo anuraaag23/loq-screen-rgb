@@ -156,6 +156,16 @@ class WindowsKeyActivityReader:
         self._u32.GetKeyState.restype = ctypes.c_short
         self._u32.GetKeyState.argtypes = [ctypes.c_int]
         self._prev_down: set[int] = set()
+        self.drain()
+
+    def drain(self) -> None:
+        """Clear latched historical key bits so mode switches don't trigger stale hits."""
+        self._prev_down.clear()
+        for vk_list in _ZONE_VK_MAP:
+            for vk in vk_list:
+                state = int(self._u32.GetAsyncKeyState(vk))
+                if state & 0x8000:
+                    self._prev_down.add(vk)
 
     def poll_key_events(self) -> tuple[tuple[bool, bool, bool, bool], str | None]:
         ctrl_held = any(

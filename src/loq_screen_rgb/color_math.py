@@ -544,6 +544,12 @@ def generate_ambient_drift(elapsed_seconds: float) -> ZoneColors:
     return (zones[0], zones[1], zones[2], zones[3])
 
 
+def _led_gamma(val: float, gamma: float = 1.9) -> float:
+    """Map linear 0..1 brightness to perceptually smooth LED PWM intensity."""
+    v = max(0.0, min(1.0, float(val)))
+    return v**gamma
+
+
 def generate_typing_ripple(
     hits: tuple[bool, bool, bool, bool],
     previous_levels: tuple[float, float, float, float],
@@ -552,12 +558,12 @@ def generate_typing_ripple(
     shortcut: str | None = None,
 ) -> tuple[ZoneColors, tuple[float, float, float, float]]:
     """Flash strictly the pressed key's zone (no neighbor flood) and fade cleanly to off."""
-    levels = [lvl * 0.52 for lvl in previous_levels]
+    levels = [lvl * 0.56 for lvl in previous_levels]
     for z in range(ZONE_COUNT):
         if hits[z]:
             levels[z] = 1.0
 
-    levels = [0.0 if lvl < 0.08 else min(1.0, lvl) for lvl in levels]
+    levels = [0.0 if lvl < 0.06 else min(1.0, lvl) for lvl in levels]
     shortcut_color = SHORTCUT_FLASH_COLORS.get(shortcut) if shortcut else None
     base_hue = (elapsed_seconds / 22.0) % 1.0
     zones: list[RGBColor] = []
@@ -570,7 +576,7 @@ def generate_typing_ripple(
             zones.append(shortcut_color)
             continue
         hue = (base_hue + 0.55 - 0.12 * z) % 1.0
-        rf, gf, bf = colorsys.hsv_to_rgb(hue, 0.88, lvl)
+        rf, gf, bf = colorsys.hsv_to_rgb(hue, 0.88, _led_gamma(lvl, 1.7))
         zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
     return (zones[0], zones[1], zones[2], zones[3]), (levels[0], levels[1], levels[2], levels[3])
 
@@ -580,11 +586,11 @@ def generate_key_wave(
     waves: list[tuple[int, float]],
     elapsed_seconds: float,
     *,
-    dt: float = 0.05,
+    dt: float = 0.033,
 ) -> tuple[ZoneColors, list[tuple[int, float]]]:
-    """Key shockwave: bright flash on pressed zone that ripples outward across all 4 zones."""
-    step_dt = max(0.01, min(0.15, float(dt)))
-    duration = 1.05
+    """Kinetic shockwave: sharp neon impact on pressed zone shooting outward across all zones."""
+    step_dt = max(0.01, min(0.12, float(dt)))
+    duration = 0.78
     next_waves: list[tuple[int, float]] = [
         (origin, age + step_dt) for origin, age in waves if age + step_dt <= duration
     ]
@@ -604,18 +610,19 @@ def generate_key_wave(
         best_val = 0.0
         best_hue = base_hue
         for origin, age in next_waves:
-            front = age * 4.2
+            front = age * 6.0
             dist = abs(z - origin)
-            fade = max(0.0, 1.0 - (age / duration) ** 1.6)
-            val = math.exp(-((dist - front) ** 2) / 0.62) * fade
+            fade = max(0.0, 1.0 - (age / duration) ** 1.4)
+            val = math.exp(-((dist - front) ** 2) / 0.48) * fade
             if val > best_val:
                 best_val = val
                 best_hue = (base_hue + 0.52 + dist * 0.14) % 1.0
-        if best_val < 0.05:
+        pwm = _led_gamma(best_val, 1.75)
+        if pwm < 0.015:
             zones.append(RGBColor(0, 0, 0))
         else:
-            sat = max(0.35, 0.94 - best_val * 0.25)
-            rf, gf, bf = colorsys.hsv_to_rgb(best_hue, sat, min(1.0, best_val))
+            sat = max(0.30, 0.94 - best_val * 0.28)
+            rf, gf, bf = colorsys.hsv_to_rgb(best_hue, sat, pwm)
             zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
     return (zones[0], zones[1], zones[2], zones[3]), next_waves
 
@@ -625,11 +632,11 @@ def generate_click_wave(
     waves: list[tuple[int, float]],
     elapsed_seconds: float,
     *,
-    dt: float = 0.04,
+    dt: float = 0.033,
 ) -> tuple[ZoneColors, list[tuple[int, float]]]:
-    """Clean, flicker-free click wave: starts at pressed zone and glides smoothly across all zones."""
+    """Premium Chroma Ripple: starts smoothly at clicked zone and expands vividly across whole keyboard."""
     step_dt = max(0.01, min(0.12, float(dt)))
-    duration = 1.40
+    duration = 1.25
     next_waves: list[tuple[int, float]] = [
         (origin, age + step_dt) for origin, age in waves if age + step_dt <= duration
     ]
@@ -646,23 +653,33 @@ def generate_click_wave(
     base_hue = (elapsed_seconds / 14.0) % 1.0
     zones: list[RGBColor] = []
     for z in range(ZONE_COUNT):
-        total_val = 0.0
+        total_energy = 0.0
+        weighted_hue = 0.0
         for origin, age in next_waves:
-            # Smooth sine rise at origin (no abrupt pop), widening as wave travels outward
-            attack = math.sin(min(1.0, age / 0.16) * (math.pi * 0.5))
-            fade = max(0.0, 1.0 - (age / duration)) ** 1.4
-            front = age * 3.0
+            # Smooth 65ms ease-out bloom at clicked zone, full-brightness travel across Z1..Z4, then cosine fade-out
+            u = min(1.0, age / 0.065)
+            attack = 1.0 - (1.0 - u) * (1.0 - u)
+            if age <= 0.72:
+                fade = 1.0
+            else:
+                tail = min(1.0, (age - 0.72) / (duration - 0.72))
+                fade = 0.5 * (1.0 + math.cos(math.pi * tail))
+            front = age * 4.4
             dist = abs(z - origin)
-            sigma = 0.70 + age * 0.90
-            wave_shape = math.exp(-((dist - front) ** 2) / sigma)
-            total_val += wave_shape * attack * fade
+            sigma = 0.85 + age * 0.60
+            energy = math.exp(-((dist - front) ** 2) / sigma) * attack * fade
+            if energy > 0.005:
+                hue_i = (base_hue + 0.50 + dist * 0.14 - age * 0.18) % 1.0
+                weighted_hue += hue_i * energy
+                total_energy += energy
 
-        val = min(1.0, total_val)
-        if val < 0.02:
+        val = min(1.0, total_energy)
+        pwm = _led_gamma(val, 1.45)
+        if pwm < 0.012:
             zones.append(RGBColor(0, 0, 0))
         else:
-            hue = (base_hue + 0.52 + z * 0.10) % 1.0
-            rf, gf, bf = colorsys.hsv_to_rgb(hue, 0.88, val)
+            hue = (weighted_hue / max(1e-6, total_energy)) % 1.0
+            rf, gf, bf = colorsys.hsv_to_rgb(hue, 0.90, pwm)
             zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
     return (zones[0], zones[1], zones[2], zones[3]), next_waves
 
@@ -894,18 +911,21 @@ def generate_animated_effect(effect_name: str, elapsed_seconds: float) -> ZoneCo
 
     if effect_name == "fire":
         for z in range(ZONE_COUNT):
-            flicker = 0.5 + 0.5 * math.sin(t * 7.5 + z * 2.1) * math.cos(t * 4.3 + z)
-            hue = 0.02 + 0.07 * flicker
-            val = 0.45 + 0.55 * flicker
+            f1 = math.sin(t * 7.3 + z * 2.4)
+            f2 = math.cos(t * 11.1 - z * 1.7)
+            flicker = max(0.0, min(1.0, 0.5 + 0.30 * f1 + 0.20 * f2))
+            hue = 0.015 + 0.065 * flicker
+            val = _led_gamma(0.38 + 0.62 * flicker, 1.65)
             rf, gf, bf = colorsys.hsv_to_rgb(hue, 0.98, val)
             zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
         return (zones[0], zones[1], zones[2], zones[3])
 
     if effect_name == "matrix":
         for z in range(ZONE_COUNT):
-            drop = 0.5 + 0.5 * math.sin(t * 3.8 - z * 1.4)
-            val = 0.14 + 0.86 * (drop**2)
-            rf, gf, bf = colorsys.hsv_to_rgb(0.37, 0.95, val)
+            drop = 0.5 + 0.5 * math.sin(t * 3.8 - z * 1.35)
+            val = _led_gamma(0.10 + 0.90 * (drop**2.2), 1.65)
+            sat = max(0.45, 0.96 - 0.38 * (drop**4))
+            rf, gf, bf = colorsys.hsv_to_rgb(0.37, sat, val)
             zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
         return (zones[0], zones[1], zones[2], zones[3])
 
@@ -919,23 +939,21 @@ def generate_animated_effect(effect_name: str, elapsed_seconds: float) -> ZoneCo
         return (blue, dim, red, red) if phase == 2 else (dim, blue, red, dim)
 
     if effect_name == "scanner":
-        # Knight Rider / KITT sweeping bar bouncing 0 -> 3 -> 0
+        # Knight Rider / KITT smooth Gaussian sweeping bar bouncing 0 -> 3 -> 0
         pos = 1.5 + 1.5 * math.sin(t * 3.2)
         for z in range(ZONE_COUNT):
             dist = abs(z - pos)
-            val = max(0.05, 1.0 - dist * 0.72)
+            val = _led_gamma(0.06 + 0.94 * math.exp(-(dist * dist) / 0.55), 1.8)
             zones.append(RGBColor(round(255 * val), round(18 * val), round(22 * val)).clamped())
         return (zones[0], zones[1], zones[2], zones[3])
 
     if effect_name == "radar":
-        # Sonar sweep left -> right with emerald/cyan phosphor afterglow
-        pos = (t * 2.2) % 4.5
+        # Sonar sweep left -> right with exponential emerald/cyan phosphor afterglow
+        pos = (t * 2.2) % 4.6
         for z in range(ZONE_COUNT):
             delta = pos - z
-            if 0.0 <= delta < 2.2:
-                val = max(0.06, 1.0 - delta * 0.45)
-            else:
-                val = 0.06
+            raw = math.exp(-delta * 1.15) if 0.0 <= delta < 2.6 else 0.0
+            val = _led_gamma(0.05 + 0.95 * raw, 1.75)
             zones.append(RGBColor(round(10 * val), round(255 * val), round(175 * val)).clamped())
         return (zones[0], zones[1], zones[2], zones[3])
 
@@ -944,7 +962,7 @@ def generate_animated_effect(effect_name: str, elapsed_seconds: float) -> ZoneCo
         for z in range(ZONE_COUNT):
             wave = 0.5 + 0.5 * math.sin(t * 1.4 + z * 0.9)
             hue = 0.38 + 0.32 * wave
-            val = 0.45 + 0.55 * (0.5 + 0.5 * math.cos(t * 0.9 - z * 0.7))
+            val = _led_gamma(0.45 + 0.55 * (0.5 + 0.5 * math.cos(t * 0.9 - z * 0.7)), 1.65)
             rf, gf, bf = colorsys.hsv_to_rgb(hue, 0.88, val)
             zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
         return (zones[0], zones[1], zones[2], zones[3])
@@ -954,7 +972,7 @@ def generate_animated_effect(effect_name: str, elapsed_seconds: float) -> ZoneCo
         phase = t % 1.4
         lub = math.exp(-((phase - 0.14) ** 2) / 0.004)
         dub = 0.72 * math.exp(-((phase - 0.34) ** 2) / 0.005)
-        val = max(0.06, min(1.0, lub + dub))
+        val = _led_gamma(max(0.06, min(1.0, lub + dub)), 1.75)
         return tuple(
             RGBColor(round(255 * val), round(16 * val), round(48 * val)).clamped()
             for _ in range(ZONE_COUNT)
@@ -973,16 +991,19 @@ def generate_animated_effect(effect_name: str, elapsed_seconds: float) -> ZoneCo
         return (sky, sky, sky, sky)
 
     if effect_name == "zen":
-        # 12-second guided breathing cycle: 4s inhale, 4s hold, 4s exhale
+        # 12-second smoothstep guided breathing cycle: 4s inhale, 4s hold, 4s exhale
         phase = t % 12.0
         if phase < 4.0:
-            lvl = phase / 4.0
+            u = phase / 4.0
+            lvl = u * u * (3.0 - 2.0 * u)
         elif phase < 8.0:
             lvl = 1.0
         else:
-            lvl = max(0.0, 1.0 - (phase - 8.0) / 4.0)
+            u = max(0.0, 1.0 - (phase - 8.0) / 4.0)
+            lvl = u * u * (3.0 - 2.0 * u)
+        val = _led_gamma(0.08 + 0.92 * lvl, 1.85)
         for z in range(ZONE_COUNT):
-            rf, gf, bf = colorsys.hsv_to_rgb(0.46 + 0.03 * z, 0.72, 0.06 + 0.90 * lvl)
+            rf, gf, bf = colorsys.hsv_to_rgb(0.46 + 0.03 * z, 0.74, val)
             zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
         return (zones[0], zones[1], zones[2], zones[3])
 
@@ -991,8 +1012,9 @@ def generate_animated_effect(effect_name: str, elapsed_seconds: float) -> ZoneCo
         cycle_idx = int(t / 6.0)
         lvl = 0.5 - 0.5 * math.cos((t % 6.0) * (2.0 * math.pi / 6.0))
         hue = (cycle_idx * 0.17) % 1.0
+        val = _led_gamma(0.05 + 0.95 * lvl, 1.85)
         for z in range(ZONE_COUNT):
-            rf, gf, bf = colorsys.hsv_to_rgb((hue + 0.04 * z) % 1.0, 0.90, 0.04 + 0.96 * lvl)
+            rf, gf, bf = colorsys.hsv_to_rgb((hue + 0.04 * z) % 1.0, 0.90, val)
             zones.append(RGBColor(round(rf * 255.0), round(gf * 255.0), round(bf * 255.0)).clamped())
         return (zones[0], zones[1], zones[2], zones[3])
 
@@ -1039,7 +1061,7 @@ def generate_music_reactive(
     for z in range(ZONE_COUNT):
         center_bias = 1.0 - 0.14 * abs(z - 1.5)
         wave = 0.5 + 0.5 * math.sin(elapsed_seconds * 4.5 + z * 1.15)
-        val = min(1.0, energy * (0.78 * center_bias + 0.22 * wave))
+        val = _led_gamma(min(1.0, energy * (0.78 * center_bias + 0.22 * wave)), 1.15)
         hue = (base_hue + 0.54 - 0.34 * energy - 0.09 * z) % 1.0
         sat = 0.82 + 0.18 * energy
         rf, gf, bf = colorsys.hsv_to_rgb(hue, min(1.0, sat), val)

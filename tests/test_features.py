@@ -664,10 +664,14 @@ class TestNewFeatures(unittest.TestCase):
 
         engine.set_mode("click-wave")
         engine.trigger_key_wave(0)
-        engine.step(now=t0 + 0.04)
-        zcw = engine.step(now=t0 + 0.12)
+        engine.step(now=t0 + 0.03)
+        zcw = engine.step(now=t0 + 0.08)
         assert zcw is not None
-        self.assertGreater(zcw[0].r + zcw[0].g + zcw[0].b, 40)
+        self.assertGreater(zcw[0].r + zcw[0].g + zcw[0].b, 60)
+        self.assertEqual(parse_feature_report(tx.sent_reports[-1]).effect, EffectMode.STATIC)
+        # Resting gap stays on STATIC(0,0,0) instead of switching hardware to OFF between waves
+        engine.step(now=t0 + 2.5)
+        self.assertEqual(parse_feature_report(tx.sent_reports[-1]).effect, EffectMode.STATIC)
 
         engine.set_mode("off")
         z_off = engine.step(now=t0 + 0.20)

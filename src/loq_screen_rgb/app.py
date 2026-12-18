@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 import os
 import sys
 import threading
@@ -347,7 +348,11 @@ class ScreenRgbEngine:
             return 10.0
         if mode in _HARDWARE_EFFECT_MAP or mode in ("battery", "circadian"):
             return 4.0
-        if mode in ("typing", "key-wave", "click-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
+        if mode in ("typing", "key-wave", "click-wave", "combo", "typewriter"):
+            return max(self.sync_config.fps, 30.0)
+        if mode in ANIMATED_EFFECT_MODES and mode != "police":
+            return max(self.sync_config.fps, 25.0)
+        if mode in ("heatmap", "locks", "gaming"):
             return max(self.sync_config.fps, 20.0)
         if mode == "cpu":
             return min(self.sync_config.fps, 6.0)
@@ -383,6 +388,9 @@ class ScreenRgbEngine:
             self._key_flash_until = 0.0
             if mode == "heatmap":
                 self._heatmap_counts = (0.0, 0.0, 0.0, 0.0)
+            drain_fn = getattr(self._key_reader, "drain", None)
+            if drain_fn is not None:
+                drain_fn()
         self._force_send = True
 
     def _check_app_profile_locked(self, now: float) -> None:
@@ -827,7 +835,7 @@ class ScreenRgbEngine:
                     zones = (z_list[0], z_list[1], z_list[2], z_list[3])
             else:
                 self._key_flash_color = None
-            return zones, (0.45 if mode == "click-wave" else 1.0)
+            return zones, 1.0
 
         if mode == "circadian":
             self._capture_blocked_logged = False
@@ -997,6 +1005,7 @@ class ScreenRgbEngine:
         prev_all_off = self._last_sent is not None and all(
             c.r == 0 and c.g == 0 and c.b == 0 for c in self._last_sent
         )
+        use_off_report = all_off and sampler_cfg.mode in ("off", "music")
         should_send = (
             force
             or self._last_sent is None
@@ -1006,7 +1015,7 @@ class ScreenRgbEngine:
         if should_send:
             report = (
                 build_off_report()
-                if all_off
+                if use_off_report
                 else build_feature_report(
                     smoothed,
                     effect=EffectMode.STATIC,
@@ -1056,6 +1065,13 @@ class ScreenRgbEngine:
         if self.sampler_config.mode in SCREEN_SAMPLING_MODES:
             self._capturer.open()
         self._transport.open()
+        winmm = None
+        if os.name == "nt":
+            try:
+                winmm = ctypes.WinDLL("winmm")
+                winmm.timeBeginPeriod(1)
+            except OSError:
+                winmm = None
         try:
             count = 0
             while not self._stop_event.is_set():
@@ -1085,6 +1101,11 @@ class ScreenRgbEngine:
         except KeyboardInterrupt:
             pass
         finally:
+            if winmm is not None:
+                try:
+                    winmm.timeEndPeriod(1)
+                except OSError:
+                    pass
             try:
                 self.apply_exit_behavior()
             finally:

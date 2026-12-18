@@ -182,7 +182,8 @@ class ControlPanelWindow:
         self._zone_labels: list[int] = []
         self._static_buttons: list[tk.Button] = []
         self._kbd_keys: list[tuple[int, int, int]] = []
-        self._kbd_rects: list[tuple[int, int, int, float, float, float]] = []
+        self._kbd_hover_rect: int | None = None
+        self._last_ui_sig: object = None
         self._brush_color = RGBColor(0, 220, 255)
         self._shockwave_on_click_var = tk.BooleanVar(value=True)
 
@@ -391,7 +392,7 @@ class ControlPanelWindow:
         self._crop_var = tk.DoubleVar(value=0.08)
 
         slider_specs: tuple[tuple[str, tk.DoubleVar, float, float, float], ...] = (
-            ("FPS", self._fps_var, 4.0, 30.0, 1.0),
+            ("FPS", self._fps_var, 4.0, 40.0, 1.0),
             ("Smoothing", self._smooth_var, 0.05, 1.0, 0.05),
             ("Saturation", self._sat_var, 0.5, 2.5, 0.05),
             ("Gamma", self._gamma_var, 0.4, 1.8, 0.05),
@@ -617,6 +618,15 @@ class ControlPanelWindow:
                 )
                 self._kbd_canvas.tag_bind(
                     txt, "<Button-1>", lambda _e, z=z_idx: self._on_kbd_key_click(z)
+                )
+                self._kbd_canvas.tag_bind(
+                    rect, "<Enter>", lambda _e, r=rect: self._on_kbd_hover(r, True)
+                )
+                self._kbd_canvas.tag_bind(
+                    rect, "<Leave>", lambda _e, r=rect: self._on_kbd_hover(r, False)
+                )
+                self._kbd_canvas.tag_bind(
+                    txt, "<Enter>", lambda _e, r=rect: self._on_kbd_hover(r, True)
                 )
                 self._kbd_keys.append((rect, txt, z_idx))
         self._layout_keyboard_canvas(880, 310)
@@ -956,6 +966,16 @@ class ControlPanelWindow:
         self._engine.set_mode("static")
         self._refresh_button_styles()
 
+    def _on_kbd_hover(self, rect_id: int, entering: bool) -> None:
+        if self._kbd_hover_rect is not None and self._kbd_hover_rect != rect_id:
+            self._kbd_canvas.itemconfigure(self._kbd_hover_rect, outline="#334155", width=1)
+        if entering:
+            self._kbd_hover_rect = rect_id
+            self._kbd_canvas.itemconfigure(rect_id, outline=_ACCENT, width=2)
+        elif self._kbd_hover_rect == rect_id:
+            self._kbd_hover_rect = None
+            self._kbd_canvas.itemconfigure(rect_id, outline="#334155", width=1)
+
     def _on_kbd_key_click(self, zone_index: int) -> None:
         curr_mode = self._engine.get_snapshot().mode
         if self._shockwave_on_click_var.get() or curr_mode in ("key-wave", "click-wave"):
@@ -1050,8 +1070,18 @@ class ControlPanelWindow:
             self._kbd_canvas.itemconfigure(rect, fill=fill_hex)
             self._kbd_canvas.itemconfigure(txt, fill="#0b1117" if luma > 135 else "#e6edf3")
 
-        self._refresh_button_styles()
-        self.root.after(50, self._schedule_refresh)
+        sig = (
+            snap.mode,
+            snap.brightness,
+            snap.wave_direction,
+            snap.idle_timeout_sec,
+            snap.static_zones,
+            len(snap.app_profiles),
+        )
+        if sig != self._last_ui_sig:
+            self._last_ui_sig = sig
+            self._refresh_button_styles()
+        self.root.after(33, self._schedule_refresh)
 
     def _handle_close(self) -> None:
         if self._hide_on_close:

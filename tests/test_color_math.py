@@ -275,23 +275,23 @@ class TestColorMath(unittest.TestCase):
         self.assertGreater(lock_zones[2].g, 150)  # Num Lock ON
         self.assertLess(lock_zones[3].r, 50)      # Scroll Lock OFF
 
-        # Key Shockwave: origin zone lights first, then travels outward across all zones
-        kw0, waves = generate_key_wave((True, False, False, False), [], 1.0, dt=0.05)
+        # Key Shockwave: crisp impact on pressed zone that shoots outward across all zones
+        kw0, waves = generate_key_wave((True, False, False, False), [], 1.0, dt=0.033)
         self.assertGreater(kw0[0].r + kw0[0].g + kw0[0].b, 200)
         self.assertEqual(kw0[3], RGBColor(0, 0, 0))
-        for _ in range(14):
-            kw_mid, waves = generate_key_wave((False, False, False, False), waves, 1.4, dt=0.05)
-        self.assertGreater(kw_mid[3].r + kw_mid[3].g + kw_mid[3].b, 80)
+        for _ in range(15):
+            kw_mid, waves = generate_key_wave((False, False, False, False), waves, 1.4, dt=0.033)
+        self.assertGreater(kw_mid[3].r + kw_mid[3].g + kw_mid[3].b, 60)
 
-        # Wave on Click: OFF at rest, soft start at origin, smooth outward spread without flicker
-        cw_idle, _ = generate_click_wave((False, False, False, False), [], 1.0, dt=0.04)
+        # Wave on Click: OFF at rest, smooth ripple starting at pressed zone and spreading across all 4 zones
+        cw_idle, _ = generate_click_wave((False, False, False, False), [], 1.0, dt=0.033)
         self.assertEqual(cw_idle, (RGBColor(0, 0, 0),) * 4)
-        cw0, cwaves = generate_click_wave((True, False, False, False), [], 1.0, dt=0.04)
+        cw0, cwaves = generate_click_wave((True, False, False, False), [], 1.0, dt=0.033)
         self.assertEqual(cw0, (RGBColor(0, 0, 0),) * 4)
-        cw_near, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.08, dt=0.04)
-        self.assertGreater(cw_near[0].r + cw_near[0].g + cw_near[0].b, 80)
-        for _ in range(20):
-            cw_far, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.88, dt=0.04)
+        cw_near, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.06, dt=0.033)
+        self.assertGreater(cw_near[0].r + cw_near[0].g + cw_near[0].b, 90)
+        for _ in range(22):
+            cw_far, cwaves = generate_click_wave((False, False, False, False), cwaves, 1.75, dt=0.033)
         self.assertGreater(cw_far[3].r + cw_far[3].g + cw_far[3].b, 60)
 
     def test_battery_gauge_and_animated_effects(self) -> None:
