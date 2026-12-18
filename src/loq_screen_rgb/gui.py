@@ -29,7 +29,7 @@ _LIVE_MODES: tuple[tuple[str, SamplingMode], ...] = (
     ("Movie Cinema", "movie"),
     ("Music Pulse", "music"),
     ("Typing Ripple", "typing"),
-    ("Key Shockwave", "key-wave"),
+    ("Wave on Click", "key-wave"),
     ("Typing Combo", "combo"),
     ("Typewriter", "typewriter"),
     ("Heatmap", "heatmap"),
@@ -435,6 +435,7 @@ class ControlPanelWindow:
             ("Pause", self._pause_var, self._on_pause_toggle),
             ("Night Mode", self._night_var, self._on_night_toggle),
             ("Battery Saver", self._battery_var, self._on_battery_toggle),
+            ("Wave on Click", self._shockwave_on_click_var, self._on_wave_on_click_toggle),
         ):
             tk.Checkbutton(
                 qrow,
@@ -982,6 +983,13 @@ class ControlPanelWindow:
 
     def _on_smart_switch_toggle(self) -> None:
         self._engine.set_smart_switch(bool(self._smart_switch_var.get()))
+
+    def _on_wave_on_click_toggle(self) -> None:
+        if self._shockwave_on_click_var.get():
+            self._engine.set_mode("key-wave")
+        elif self._engine.get_snapshot().mode == "key-wave":
+            self._engine.set_mode("typing")
+        self._refresh_button_styles()
 
     def _on_startup_toggle(self) -> None:
         set_startup_enabled(bool(self._startup_var.get()))
