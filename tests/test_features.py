@@ -662,6 +662,18 @@ class TestNewFeatures(unittest.TestCase):
         assert z0 is not None
         self.assertGreater(z0[1].r + z0[1].g + z0[1].b, 150)
 
+        engine.set_mode("click-wave")
+        engine.trigger_key_wave(0)
+        engine.step(now=t0 + 0.04)
+        zcw = engine.step(now=t0 + 0.12)
+        assert zcw is not None
+        self.assertGreater(zcw[0].r + zcw[0].g + zcw[0].b, 40)
+
+        engine.set_mode("off")
+        z_off = engine.step(now=t0 + 0.20)
+        self.assertEqual(z_off, (RGBColor(0, 0, 0),) * 4)
+        self.assertEqual(parse_feature_report(tx.sent_reports[-1]).effect, EffectMode.OFF)
+
 
 if __name__ == "__main__":
     unittest.main()

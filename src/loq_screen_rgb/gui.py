@@ -57,6 +57,7 @@ _ANIM_MODES: tuple[tuple[str, SamplingMode], ...] = (
     ("HW Wave", "hw-wave"),
     ("HW Breath", "hw-breath"),
     ("HW Smooth", "hw-smooth"),
+    ("Lights Off", "off"),
 )
 _MODE_BUTTONS: tuple[tuple[str, SamplingMode], ...] = _LIVE_MODES + _ANIM_MODES
 _IDLE_OPTIONS: tuple[int, ...] = (0, 120, 300, 600)
@@ -275,7 +276,19 @@ class ControlPanelWindow:
             pady=3,
             command=self._toggle_fullscreen,
         )
-        self._fs_btn.pack(side="right", padx=(10, 0))
+        self._fs_btn.pack(side="right", padx=(8, 0))
+        tk.Button(
+            hdr,
+            text="Turn Lights Off",
+            relief="flat",
+            bg="#7f1d1d",
+            fg="#fef2f2",
+            cursor="hand2",
+            font=("Segoe UI", 8, "bold"),
+            padx=10,
+            pady=3,
+            command=lambda: self._select_mode("off"),
+        ).pack(side="right", padx=(10, 0))
         tk.Label(
             hdr, textvariable=self._status_var, bg=_CARD, fg=_ACCENT, font=("Segoe UI", 10, "bold")
         ).pack(side="right")

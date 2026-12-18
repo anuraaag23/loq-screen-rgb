@@ -92,6 +92,7 @@ _HARDWARE_EFFECT_MAP: dict[str, EffectMode] = {
     "hw-wave": EffectMode.WAVE,
     "hw-breath": EffectMode.BREATH,
     "hw-smooth": EffectMode.SMOOTH,
+    "off": EffectMode.OFF,
 }
 _DEFAULT_STATIC_ZONES: ZoneColors = COLOR_PRESETS["cyberpunk"]
 _NIGHT_WARM_BALANCE: tuple[float, float, float] = (1.0, 0.90, 0.70)
@@ -346,9 +347,7 @@ class ScreenRgbEngine:
             return 10.0
         if mode in _HARDWARE_EFFECT_MAP or mode in ("battery", "circadian"):
             return 4.0
-        if mode == "click-wave":
-            return max(self.sync_config.fps, 25.0)
-        if mode in ("typing", "key-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
+        if mode in ("typing", "key-wave", "click-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
             return max(self.sync_config.fps, 20.0)
         if mode == "cpu":
             return min(self.sync_config.fps, 6.0)
@@ -752,9 +751,7 @@ class ScreenRgbEngine:
             alpha = min(sampler_cfg.smoothing, 0.25) if mode == "ambient-drift" else 1.0
             return generate_animated_effect(mode, now_val - self._start_time), alpha
 
-        if mode == "click-wave":
-            return max(self.sync_config.fps, 25.0)
-        if mode in ("typing", "key-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
+        if mode in ("typing", "key-wave", "click-wave", "combo", "typewriter", "heatmap", "locks", "gaming"):
             self._capture_blocked_logged = False
             if self._key_reader is None:
                 self._key_reader = WindowsKeyActivityReader()
@@ -958,6 +955,15 @@ class ScreenRgbEngine:
         hw_effect = _HARDWARE_EFFECT_MAP.get(sampler_cfg.mode)
         if hw_effect is not None:
             self.frames_processed += 1
+            if hw_effect == EffectMode.OFF:
+                zones = (RGBColor(0, 0, 0),) * 4
+                self._smoothed = zones
+                if force:
+                    self._transport.send_report(build_off_report())
+                    self._last_sent = zones
+                    self._last_sent_mode = sampler_cfg.mode
+                    self.packets_sent += 1
+                return zones
             zones = apply_white_balance(
                 static_zones, _NIGHT_WARM_BALANCE if night_mode else (1.0, 1.0, 1.0)
             )

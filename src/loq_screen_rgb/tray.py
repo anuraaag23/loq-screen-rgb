@@ -80,6 +80,7 @@ _ID_MODE_HW_BREATH = 1031
 _ID_MODE_HW_SMOOTH = 1032
 _ID_MODE_KEY_WAVE = 1033
 _ID_MODE_CLICK_WAVE = 1034
+_ID_MODE_OFF = 1035
 _ID_BRIGHT_HIGH = 1040
 _ID_BRIGHT_LOW = 1041
 _ID_BATTERY_SAVER = 1042
@@ -140,6 +141,7 @@ _MODE_CATEGORIES: tuple[tuple[str, tuple[tuple[int, str, SamplingMode], ...]], .
             (_ID_MODE_HW_WAVE, "Rainbow Wave", "hw-wave"),
             (_ID_MODE_HW_BREATH, "Breathing", "hw-breath"),
             (_ID_MODE_HW_SMOOTH, "Smooth Spectrum", "hw-smooth"),
+            (_ID_MODE_OFF, "Turn Lights Off", "off"),
         ),
     ),
 )
@@ -464,6 +466,12 @@ class WindowsTrayIcon:
                 user32.AppendMenuW(menu, _MF_STRING, _ID_OPEN_GUI, "Open Control Panel...")
             pause_label = "Resume (Ctrl+Alt+F12)" if paused else "Pause (Ctrl+Alt+F12)"
             user32.AppendMenuW(menu, _MF_STRING, _ID_PAUSE, pause_label)
+            user32.AppendMenuW(
+                menu,
+                _MF_STRING | (_MF_CHECKED if mode == "off" else 0),
+                _ID_MODE_OFF,
+                "Turn Lights Off",
+            )
             user32.AppendMenuW(menu, _MF_SEPARATOR, 0, None)
 
             for cat_name, cat_items in _MODE_CATEGORIES:

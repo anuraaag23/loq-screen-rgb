@@ -44,6 +44,7 @@ SamplingMode = Literal[
     "hw-wave",
     "hw-breath",
     "hw-smooth",
+    "off",
 ]
 SCREEN_SAMPLING_MODES: tuple[SamplingMode, ...] = (
     "vibrant",
@@ -71,6 +72,7 @@ HARDWARE_EFFECT_MODES: tuple[SamplingMode, ...] = (
     "hw-wave",
     "hw-breath",
     "hw-smooth",
+    "off",
 )
 ALL_MODES: tuple[SamplingMode, ...] = (
     "vibrant",
@@ -106,6 +108,7 @@ ALL_MODES: tuple[SamplingMode, ...] = (
     "hw-wave",
     "hw-breath",
     "hw-smooth",
+    "off",
 )
 
 SMART_COMBOS: dict[str, dict[str, object]] = {
