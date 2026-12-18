@@ -1,4 +1,4 @@
-# LOQ RGB Studio (`loq-screen-rgb`)
+# LOQ Keyboard RGB (`loq-screen-rgb`)
 
 Open-source (MIT), zero-dependency Python lighting studio for **Lenovo LOQ**, **Lenovo Legion**, and **IdeaPad Gaming** 4-zone RGB keyboards (`VID_048D`, ITE 8295 USB HID controller).
 

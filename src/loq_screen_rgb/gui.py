@@ -144,7 +144,7 @@ class ControlPanelWindow:
         self._syncing_ui = True
 
         self.root = tk.Tk()
-        self.root.title("LOQ RGB Studio")
+        self.root.title("LOQ Keyboard RGB")
         self.root.configure(bg=_BG)
         self.root.resizable(False, False)
         self.root.protocol("WM_DELETE_WINDOW", self._handle_close)
@@ -202,7 +202,7 @@ class ControlPanelWindow:
         hdr = tk.Frame(top_card, bg=_CARD)
         hdr.pack(fill="x", padx=12, pady=(8, 4))
         tk.Label(
-            hdr, text="LOQ 4-Zone RGB Studio", bg=_CARD, fg=_TEXT, font=("Segoe UI", 11, "bold")
+            hdr, text="LOQ Keyboard RGB", bg=_CARD, fg=_TEXT, font=("Segoe UI", 11, "bold")
         ).pack(side="left")
         tk.Label(
             hdr, textvariable=self._status_var, bg=_CARD, fg=_ACCENT, font=("Segoe UI", 9)

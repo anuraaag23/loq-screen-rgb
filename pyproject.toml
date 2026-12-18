@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "loq-screen-rgb"
 version = "0.1.0"
-description = "Open-source screen-reactive 4-zone RGB keyboard studio for Lenovo LOQ, Legion, and IdeaPad Gaming laptops (ITE 8295)."
+description = "LOQ Keyboard RGB - Open-source screen-reactive 4-zone RGB keyboard studio for Lenovo LOQ, Legion, and IdeaPad Gaming laptops (ITE 8295)."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"

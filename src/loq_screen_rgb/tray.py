@@ -456,7 +456,7 @@ class WindowsTrayIcon:
             mode = self._cb.get_mode()
             brightness = self._cb.get_brightness()
 
-            status_label = "LOQ Screen RGB (Paused)" if paused else f"LOQ Screen RGB ({mode})"
+            status_label = "LOQ Keyboard RGB (Paused)" if paused else f"LOQ Keyboard RGB ({mode})"
             user32.AppendMenuW(menu, _MF_STRING | _MF_GRAYED, 0, status_label)
             if self._cb.open_gui is not None:
                 user32.AppendMenuW(menu, _MF_STRING, _ID_OPEN_GUI, "Open Control Panel...")
@@ -537,7 +537,7 @@ class WindowsTrayIcon:
             nid.uID = 1
             nid.uFlags = _NIF_TIP
             state = "Paused" if self._cb.is_paused() else f"Active ({self._cb.get_mode()})"
-            nid.szTip = f"LOQ Screen RGB - {state}"[:127]
+            nid.szTip = f"LOQ Keyboard RGB - {state}"[:127]
             shell32.Shell_NotifyIconW(_NIM_MODIFY, ctypes.byref(nid))
 
         def _wndproc(hwnd: int, msg: int, wparam: int, lparam: int) -> int:
@@ -621,7 +621,7 @@ class WindowsTrayIcon:
         nid.uFlags = _NIF_MESSAGE | _NIF_ICON | _NIF_TIP
         nid.uCallbackMessage = _WM_TRAYICON
         nid.hIcon = self._hicon
-        nid.szTip = "LOQ Screen RGB - Active"
+        nid.szTip = "LOQ Keyboard RGB - Active"
         shell32.Shell_NotifyIconW(_NIM_ADD, ctypes.byref(nid))
         self._ready.set()
 
