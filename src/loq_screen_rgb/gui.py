@@ -861,7 +861,7 @@ class ControlPanelWindow:
         self._refresh_button_styles()
 
     def _on_kbd_key_click(self, zone_index: int) -> None:
-        if self._shockwave_on_click_var.get():
+        if self._shockwave_on_click_var.get() or self._engine.get_snapshot().mode == "key-wave":
             if self._engine.get_snapshot().mode != "key-wave":
                 self._engine.set_mode("key-wave")
             self._engine.trigger_key_wave(zone_index)

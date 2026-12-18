@@ -278,9 +278,9 @@ class TestColorMath(unittest.TestCase):
         kw0, waves = generate_key_wave((True, False, False, False), [], 1.0, dt=0.05)
         self.assertGreater(kw0[0].r + kw0[0].g + kw0[0].b, 200)
         self.assertEqual(kw0[3], RGBColor(0, 0, 0))
-        for _ in range(7):
+        for _ in range(14):
             kw_mid, waves = generate_key_wave((False, False, False, False), waves, 1.4, dt=0.05)
-        self.assertGreater(kw_mid[3].r + kw_mid[3].g + kw_mid[3].b, 60)
+        self.assertGreater(kw_mid[3].r + kw_mid[3].g + kw_mid[3].b, 80)
 
     def test_battery_gauge_and_animated_effects(self) -> None:
         low_bat = generate_battery_gauge(15, False, 0.4)

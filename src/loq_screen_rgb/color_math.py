@@ -579,8 +579,9 @@ def generate_key_wave(
 ) -> tuple[ZoneColors, list[tuple[int, float]]]:
     """Key shockwave: bright flash on pressed zone that ripples outward across all 4 zones."""
     step_dt = max(0.01, min(0.15, float(dt)))
+    duration = 1.05
     next_waves: list[tuple[int, float]] = [
-        (origin, age + step_dt) for origin, age in waves if age + step_dt <= 0.65
+        (origin, age + step_dt) for origin, age in waves if age + step_dt <= duration
     ]
     for z in range(ZONE_COUNT):
         if hits[z]:
@@ -598,10 +599,10 @@ def generate_key_wave(
         best_val = 0.0
         best_hue = base_hue
         for origin, age in next_waves:
-            front = age * 7.5
+            front = age * 4.2
             dist = abs(z - origin)
-            fade = max(0.0, 1.0 - age / 0.65)
-            val = math.exp(-((dist - front) ** 2) / 0.42) * fade
+            fade = max(0.0, 1.0 - (age / duration) ** 1.6)
+            val = math.exp(-((dist - front) ** 2) / 0.62) * fade
             if val > best_val:
                 best_val = val
                 best_hue = (base_hue + 0.52 + dist * 0.14) % 1.0

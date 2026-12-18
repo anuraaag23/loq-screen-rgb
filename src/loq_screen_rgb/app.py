@@ -424,7 +424,7 @@ class ScreenRgbEngine:
         self._active_app = proc
 
         curr_mode = self.sampler_config.mode
-        if curr_mode not in ("typing", "combo", "typewriter", "heatmap"):
+        if curr_mode not in ("typing", "key-wave", "combo", "typewriter", "heatmap"):
             if self._key_reader is None:
                 self._key_reader = WindowsKeyActivityReader()
             hits, _ = self._key_reader.poll_key_events()
@@ -458,7 +458,11 @@ class ScreenRgbEngine:
         if proc in _SMART_MOVIE_PROCS and not typing_active:
             target_mode = "movie"
         elif typing_active:
-            target_mode = "typing"
+            target_mode = (
+                self._base_mode
+                if self._base_mode in ("typing", "key-wave", "combo", "typewriter", "heatmap")
+                else "typing"
+            )
         elif proc in _SMART_GAMING_PROCS:
             target_mode = "gaming"
         elif proc in _SMART_MUSIC_PROCS or audio_active:
